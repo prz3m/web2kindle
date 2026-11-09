@@ -1,67 +1,47 @@
 # web2kindle
 
-Send articles to your kindle.
+Collect articles into an EPUB and send it to your Kindle.
 
 ## Why?
 
 There are many apps which do the same. The problem begins if the article has many images in it - they are often not included. With this script, all images are attached.
 
-## What you need
+## Documentation
 
-* Gmail account and a Google Cloud project with the Gmail API enabled
-* Kindle Send-to-Kindle email address
-* Python 3.14 and [uv](https://docs.astral.sh/uv/getting-started/installation/)
+- [User manual](MANUAL.md): requirements, installation, account setup, running the
+  server, collecting articles, sending to Kindle, and simulated sends.
+- [Architecture](ARCHITECTURE.md): components, storage, frontend hosting, and
+  project layout.
 
-You may use [mise](https://mise.jdx.dev/getting-started/) to install Python:
+## Development
+
+Install the toolchain and dependencies from the repository root:
 
 ```console
 mise install
-uv sync
+mise exec -- uv sync
+mise exec -- pnpm --dir frontend install --frozen-lockfile
 ```
 
-Without mise, install uv and run `uv sync`.
+Follow the [manual](MANUAL.md#usage) to start the API on `127.0.0.1:11001`.
+For frontend hot reloading, run `mise run frontend-dev` and open
+<http://127.0.0.1:11000/>.
 
-## Preparation
-
-### Kindle account
-
-Go to Amazon's **Manage Your Content and Devices** settings. Under **Personal Document Settings**, add your Gmail address to the **Approved Personal Document E-mail List** and note your Kindle address under **Send-to-Kindle E-Mail Settings**.
-
-### Gmail account
-
-Follow Google's [Gmail API Python quickstart](https://developers.google.com/workspace/gmail/api/quickstart/python) to enable the Gmail API, configure the OAuth consent screen, and create a **Desktop app** OAuth client.
-
-Download the client JSON file as `client_secret.json` into the repository root, then authorize web2kindle:
+Run checks and build the production frontend:
 
 ```console
-mise run get_new_token
+mise run frontend-test
+mise run frontend-build
+mise run pytest
 ```
 
-The authorization flow creates `token.json`.
-
-## Usage
-
-Copy and edit the configuration file:
+Install Playwright's Chromium browser and its system dependencies once, then run
+the browser tests (installing system dependencies on Linux may require sudo):
 
 ```console
-cp web2kindle.conf.template web2kindle.conf
+mise exec -- pnpm --dir frontend exec playwright install --with-deps chromium
+mise run e2e
 ```
 
-Run the server:
-
-```console
-mise run serve
-```
-
-### Userscript (recommended)
-
-The userscript is recommended because it bypasses CSP restrictions that can prevent the direct bookmarklet from working.
-
-1. Install [`bookmarklet/userscript.js`](bookmarklet/userscript.js) with a userscript manager such as Tampermonkey.
-2. Create a bookmark whose URL is the contents of [`bookmarklet/bookmarklet_userscript.js`](bookmarklet/bookmarklet_userscript.js).
-
-Open an article and click the bookmark to send it.
-
-### Direct bookmarklet
-
-Alternatively, use [`bookmarklet/bookmarklet.js`](bookmarklet/bookmarklet.js) as a direct bookmarklet.
+See the [manual](MANUAL.md#seeded-ui-data-and-simulated-sends) for disposable UI
+fixtures and simulated sends without Gmail.

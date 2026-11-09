@@ -1,5 +1,9 @@
 [tools]
+ast-grep = "latest"
+node = "24"
+pnpm = "11.25.0"
 python = "3.14"
+ripgrep = "latest"
 uv = "latest"
 
 [env]
@@ -7,7 +11,14 @@ UV_PYTHON = { value = "{{ tools.python.path }}", tools = true }
 
 [settings]
 python.uv_venv_auto = "create|source"
+lockfile = true
 
 [tasks]
-serve = "uvicorn --port 8666 run:app"
+serve = "python run.py"
+seed-database = "python -m web2kindle.seed_database"
 get_new_token = "python get_new_token.py"
+pytest = "uv run pytest"
+frontend-test = "pnpm --dir frontend test"
+frontend-build = "pnpm --dir frontend build"
+e2e = "pnpm --dir frontend test:e2e"
+frontend-dev = "pnpm --dir frontend dev"

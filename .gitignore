@@ -138,11 +138,27 @@ dmypy.json
 cython_debug/
 
 
+.DS_Store
+Thumbs.db
+*.tmp
+*.swp
 .vscode/
+.idea/
+
 documents/
 kindlegen.exe
 web2kindle.conf
+client_secret.json
+token.json
+credentials.json
 
-*.json
+frontend/node_modules/
+frontend/dist/
+frontend/coverage/
+frontend/playwright-report/
+frontend/test-results/
+frontend/.panda/
+frontend/styled-system/
+frontend/*.tsbuildinfo
 
-web2kindle.conf
+.context/compound-engineering/
