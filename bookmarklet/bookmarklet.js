@@ -17,6 +17,7 @@ javascript: (function () {
   fetch(`http://localhost:8666/?page=${encodeURIComponent(location.href)}`, {
     method: "POST",
     body: JSON.stringify({ document: data }),
+    headers: { "Content-Type": "application/json" },
   })
     .then(function () {
       div.innerHTML = "Success!";
