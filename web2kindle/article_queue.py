@@ -179,10 +179,11 @@ class ArticleQueue:
             fallback="article" if len(queued_articles) == 1 else "web2kindle",
         )
         # Store under a per-bundle directory so same-named sends never collide;
-        # the attachment filename stays the bare slug.
+        # the filename always carries the Kindle delivery prefix.
         bundle_epub_directory = self.epub_directory / bundle_id
         bundle_epub_directory.mkdir(parents=True, exist_ok=True)
-        output_path = bundle_epub_directory / f"{slug}.epub"
+        filename = slug if slug.startswith("w2k_") else f"w2k_{slug}"
+        output_path = bundle_epub_directory / f"{filename}.epub"
         identifier_source = "\n".join(
             article.identifier for article in queued_articles
         )

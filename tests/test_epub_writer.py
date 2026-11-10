@@ -155,7 +155,7 @@ def test_create_epub_stores_file_in_per_bundle_directory_with_slug_name(
         queue.pending(), title="Café Culture", bundle_id="bundle-1"
     )
 
-    assert epub_path == queue.epub_directory / "bundle-1" / "Cafe_Culture.epub"
+    assert epub_path == queue.epub_directory / "bundle-1" / "w2k_Cafe_Culture.epub"
     assert epub_path.is_file()
     assert bundle_id == "bundle-1"
 
@@ -181,6 +181,6 @@ def test_create_epub_same_title_in_different_bundles_does_not_collide(
 
     assert first[0].parent == queue.epub_directory / "bundle-1"
     assert second[0].parent == queue.epub_directory / "bundle-2"
-    assert first[0].name == second[0].name == "Same_Title.epub"
+    assert first[0].name == second[0].name == "w2k_Same_Title.epub"
     assert first[0].is_file() and second[0].is_file()
     assert repository2_articles == [first]
