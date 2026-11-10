@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from conftest import write_article
-from web2kindle.queue_repository import ArticleDTO
+from server.queue_repository import ArticleDTO
 
 
 def test_database_records_survive_without_files_and_orphans_are_ignored(

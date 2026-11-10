@@ -4,9 +4,10 @@ from pathlib import Path
 
 import pytest
 
-from web2kindle.article_queue import ArticleContentMissingError, ArticleQueue
-from web2kindle.converter import PreparedArticle
-from web2kindle.queue_repository import ArticleDTO
+from server.article_queue import ArticleQueue
+from web2kindle.content_store import ArticleContentMissingError
+from web2kindle.capture import PreparedArticle
+from server.queue_repository import ArticleDTO
 
 
 def add_pending_record(repository, identifier: str) -> None:
@@ -39,7 +40,7 @@ def test_add_publishes_manifest_and_repository_row(
             html_path=self.html_path,
         )
 
-    monkeypatch.setattr("web2kindle.article_queue.Converter.prepare", prepare)
+    monkeypatch.setattr("web2kindle.content_store.Converter.prepare", prepare)
     queue = ArticleQueue(queue_root, repository=repository)
 
     article = queue.add("<html></html>", "https://example.com/article?x=1")
@@ -65,7 +66,7 @@ def test_database_write_failure_preserves_published_pending_directory(
             raise RuntimeError("database down")
 
     failing_repository = FailingRepository()
-    monkeypatch.setattr("web2kindle.article_queue.Converter.prepare", prepare)
+    monkeypatch.setattr("web2kindle.content_store.Converter.prepare", prepare)
     queue = ArticleQueue(queue_root, repository=failing_repository)
 
     with pytest.raises(RuntimeError, match="database down"):

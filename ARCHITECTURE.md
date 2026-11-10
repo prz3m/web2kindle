@@ -31,15 +31,16 @@ A normal send fails before contacting Gmail if required content is unavailable.
 ## Frontend hosting and testing
 
 FastAPI serves the production frontend build. During development, the Vite dev
-server proxies `/api`, `/queue`, `/send`, `/send-now`, and `/health` to the local
+server proxies `/api`, `/queue`, `/send`, and `/health` to the local
 API. Browser end-to-end tests mock `/api/**` and do not require Gmail credentials
 or a live FastAPI process.
 
 ## Project layout
 
-* `web2kindle/` contains article conversion, queue, database, and Kindle delivery
-  code.
-* `server/` contains the FastAPI application and frontend hosting integration.
+* `web2kindle/` is the reusable article capture, EPUB publication, and Gmail
+  transport library.
+* `server/` owns the FastAPI application, queue filesystem state, delivery policy,
+  database persistence, and frontend hosting integration.
 * `frontend/` contains the React client and its unit and browser tests.
 * `migrations/` contains Alembic database migrations.
 * `bookmarklet/` contains the userscript and bookmarklet entry points.

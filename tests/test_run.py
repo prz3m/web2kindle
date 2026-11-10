@@ -35,9 +35,10 @@ def test_database_file_option_is_independent_of_documents_directory(
         ]
     )
 
-    assert captured["documents_dir"] == documents_dir
-    assert captured["database_file"] == database_file
-    assert captured["simulate_send"] is False
+    settings = captured["settings"]
+    assert settings.documents_dir == documents_dir
+    assert settings.database_file == database_file
+    assert settings.simulate_send is False
 
 
 def test_database_file_defaults_to_documents_derived_location(
@@ -55,8 +56,9 @@ def test_database_file_defaults_to_documents_derived_location(
 
     run.main(["--documents-dir", str(tmp_path / "documents")])
 
-    assert captured["database_file"] is None
-    assert captured["simulate_send"] is False
+    settings = captured["settings"]
+    assert settings.database_file is None
+    assert settings.simulate_send is False
 
 
 @pytest.mark.parametrize(
@@ -82,5 +84,6 @@ def test_simulate_send_option_is_independent_of_database_selection(
 
     run.main(arguments)
 
-    assert captured["simulate_send"] is True
-    assert captured["database_file"] == expected_database
+    settings = captured["settings"]
+    assert settings.simulate_send is True
+    assert settings.database_file == expected_database

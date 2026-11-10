@@ -6,8 +6,8 @@ from xml.etree import ElementTree
 
 from PIL import Image
 
-import web2kindle.converter as converter_module
-from web2kindle.converter import Converter, KindleSoup
+import web2kindle.capture as converter_module
+from web2kindle.capture import Converter, KindleSoup
 
 CONTAINER_NAMESPACE = "urn:oasis:names:tc:opendocument:xmlns:container"
 DC_NAMESPACE = "http://purl.org/dc/elements/1.1/"

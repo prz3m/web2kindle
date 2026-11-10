@@ -51,6 +51,9 @@ mise run get_new_token -- --secrets-dir ~/.secrets
 ```
 
 The authorization flow creates `token.json` in that directory.
+Delivery refreshes existing credentials automatically but never opens an authorization
+browser. If credentials are missing, invalid, or cannot be refreshed, run the token
+command again and explicitly retry the affected delivery.
 
 ## Usage
 
@@ -102,8 +105,6 @@ web2kindle server without enabling CORS.
 1. Install [`bookmarklet/userscript.js`](bookmarklet/userscript.js) with Violentmonkey.
 2. Create an **Add to Kindle queue** bookmark whose URL is the contents of [`bookmarklet/bookmarklet_userscript.js`](bookmarklet/bookmarklet_userscript.js).
 3. Create a **Open Kindle queue** bookmark whose URL is the contents of [`bookmarklet/bookmarklet_send_userscript.js`](bookmarklet/bookmarklet_send_userscript.js).
-4. Create a **Queue current article for delivery** bookmark whose URL is the contents of [`bookmarklet/bookmarklet_send_now_userscript.js`](bookmarklet/bookmarklet_send_now_userscript.js).
-
 The bookmarks only dispatch events to the installed userscript. After updating
 `userscript.js`, replace or reinstall its installed copy in Violentmonkey as
 well; changing the bookmark URLs does not update the userscript logic.

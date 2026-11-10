@@ -15,7 +15,7 @@ lockfile = true
 
 [tasks]
 serve = "python run.py"
-seed-database = "python -m web2kindle.seed_database"
+seed-database = "python -m server.seed_database"
 get_new_token = "python get_new_token.py"
 pytest = "uv run pytest"
 frontend-test = "pnpm --dir frontend test"

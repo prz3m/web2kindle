@@ -10,23 +10,25 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from threading import Lock
 
-from googleapiclient.errors import HttpError
-
-from web2kindle.article_queue import (
-    ArticleContentMissingError,
-    ArticleQueue,
-    collection_title,
+from ..article_queue import ArticleQueue
+from web2kindle.content_store import ArticleContentMissingError, collection_title
+from web2kindle.gmail import translate_gmail_error
+from web2kindle.gmail_auth import GmailAuthorizationError
+from ..workflow_errors import (
+    DeliveryAuthorizationRequired,
+    DeliveryArticleNotPending,
+    DeliveryBundleMissing,
+    DeliveryContentMissing,
+    DeliveryCooldown,
+    DeliveryInProgress,
+    DeliveryRateLimited,
+    DeliveryTargetInvalid,
+    DeliveryUncertain,
+    QueueSendError,
 )
-from web2kindle.queue_repository import ArticleDTO, QueueRepository, canonical_utc
+from ..queue_repository import ArticleDTO, QueueRepository, canonical_utc
 
 logger = logging.getLogger("web2kindle.server.api")
-
-
-class QueueSendError(Exception):
-    def __init__(self, code: str, detail: str) -> None:
-        super().__init__(detail)
-        self.code = code
-        self.detail = detail
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,6 +38,7 @@ class QueueSendResult:
     bundle_id: str | None
     sent_at: str | None
     title: str | None
+    provider_receipt: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,13 +79,13 @@ class QueueSender:
         only_delivery: bool = False,
     ) -> QueueSendResult:
         if not self._send_lock.acquire(blocking=False):
-            raise QueueSendError("send_in_progress", "A queue send is already running")
+            raise DeliveryInProgress("A queue send is already running")
 
         articles: list[ArticleDTO] = []
         try:
             next_send = self._repository.next_send_at()
             if next_send and next_send > canonical_utc(self._now()):
-                raise QueueSendError("send_cooldown", f"Next send is available at {next_send}")
+                raise DeliveryCooldown(f"Next send is available at {next_send}")
             with self._queue_lock:
                 snapshot = self._resolve_snapshot(article_id, draft_bundle_id)
                 if only_delivery and (article_id not in self._repository.individual_delivery_ids() or snapshot.articles[0].send_error):
@@ -104,7 +107,7 @@ class QueueSender:
             if articles:
                 self._repository.finish_attempt(
                     [article.identifier for article in articles],
-                    None if exc.code == "send_rate_limited" else exc.detail,
+                    None if isinstance(exc, DeliveryRateLimited) else str(exc),
                 )
             raise
         except Exception as exc:
@@ -113,7 +116,7 @@ class QueueSender:
                     [article.identifier for article in articles],
                     "Delivery may have completed. Check Gmail before retrying to avoid a duplicate.",
                 )
-            raise QueueSendError("send_failed", "Delivery interrupted; check Gmail before retrying") from exc
+            raise DeliveryUncertain("Delivery interrupted; check Gmail before retrying") from exc
         finally:
             self._send_lock.release()
 
@@ -142,10 +145,10 @@ class QueueSender:
         try:
             self.send(article_id=identifier, only_delivery=True)
         except QueueSendError as exc:
-            if exc.code in {"send_cooldown", "send_in_progress", "send_rate_limited"}:
+            if isinstance(exc, (DeliveryCooldown, DeliveryInProgress, DeliveryRateLimited)):
                 return
-            logger.warning("Individual delivery stopped for article %s: %s", identifier, exc.detail)
-            if exc.code != "article_not_pending":
+            logger.warning("Individual delivery stopped for article %s: %s", identifier, exc)
+            if not isinstance(exc, DeliveryArticleNotPending):
                 return
         self._repository.finish_individual_delivery(identifier)
 
@@ -155,8 +158,7 @@ class QueueSender:
         draft_bundle_id: str | None,
     ) -> _QueueSnapshot:
         if (article_id is None) == (draft_bundle_id is None):
-            raise QueueSendError(
-                "invalid_send_target",
+            raise DeliveryTargetInvalid(
                 "Provide exactly one of article_id or draft_bundle_id",
             )
 
@@ -176,8 +178,7 @@ class QueueSender:
                 ]
             if articles:
                 return _QueueSnapshot(articles, articles[0].title)
-            raise QueueSendError(
-                "article_not_pending",
+            raise DeliveryArticleNotPending(
                 f"Article is not pending: {article_id}",
             )
 
@@ -186,8 +187,7 @@ class QueueSender:
             None,
         )
         if bundle is None or not bundle.articles:
-            raise QueueSendError(
-                "draft_bundle_missing",
+            raise DeliveryBundleMissing(
                 f"Draft bundle not found: {draft_bundle_id}",
             )
 
@@ -246,7 +246,7 @@ class QueueSender:
         *,
         title: str,
     ) -> QueueSendResult:
-        queued_articles = [self._article_queue._from_dto(article) for article in articles]
+        queued_articles = [self._article_queue.from_dto(article) for article in articles]
         try:
             epub_path, bundle_id = self._article_queue.create_epub(
                 queued_articles,
@@ -257,26 +257,21 @@ class QueueSender:
                 "Cannot send because article content is unavailable: article=%s",
                 exc.article_identifier,
             )
-            raise QueueSendError("article_content_missing", str(exc)) from exc
+            raise DeliveryContentMissing(str(exc)) from exc
 
         # Persist pacing before contacting Gmail, including uncertain outcomes.
         self._repository.set_cooldown(self._cooldown_at(self._interval))
         try:
-            self._kindle_sender(str(epub_path))
-        except HttpError as exc:
-            reasons = set()
-            try:
-                payload = json.loads(exc.content)
-                reasons = {item.get("reason") for item in payload.get("error", {}).get("errors", [])}
-            except (ValueError, TypeError, AttributeError):
-                pass
-            if exc.resp.status == 429 or (exc.resp.status == 403 and reasons & {
-                "rateLimitExceeded", "userRateLimitExceeded", "dailyLimitExceeded",
-            }):
+            provider_receipt = self._kindle_sender(str(epub_path))
+        except GmailAuthorizationError as exc:
+            raise DeliveryAuthorizationRequired(str(exc)) from exc
+        except Exception as exc:
+            provider_error = translate_gmail_error(exc)
+            if provider_error is not None and provider_error.rate_limited:
                 attempts = self._repository.rate_limit_attempts()
                 delay = max(self._interval, min(3600, 60 * 2 ** min(attempts, 6))) + random.uniform(0, 10)
                 until = self._now() + timedelta(seconds=delay)
-                retry_after = exc.resp.get("retry-after")
+                retry_after = provider_error.retry_after
                 if retry_after:
                     try:
                         until = max(until, self._now() + timedelta(seconds=float(retry_after)))
@@ -286,17 +281,16 @@ class QueueSender:
                         except (ValueError, TypeError):
                             pass
                 self._repository.set_cooldown(canonical_utc(until), rate_limited=True)
-                raise QueueSendError("send_rate_limited", "Gmail rate limit reached; delivery will retry after cooldown") from exc
-            detail = (
-                "Delivery may have completed. Check Gmail before retrying to avoid a duplicate."
-                if exc.resp.status >= 500 else
-                f"Gmail rejected delivery (HTTP {exc.resp.status}); retry after resolving the error"
-            )
-            raise QueueSendError("send_failed", detail) from exc
-        except Exception as exc:
+                raise DeliveryRateLimited("Gmail rate limit reached; delivery will retry after cooldown") from exc
+            if provider_error is not None:
+                detail = (
+                    "Delivery may have completed. Check Gmail before retrying to avoid a duplicate."
+                    if provider_error.uncertain else
+                    f"Gmail rejected delivery (HTTP {provider_error.status}); retry after resolving the error"
+                )
+                raise DeliveryUncertain(detail) from exc
             logger.exception("Kindle delivery failed; pending articles were preserved")
-            raise QueueSendError(
-                "send_failed",
+            raise DeliveryUncertain(
                 "Delivery may have completed. Check Gmail before retrying to avoid a duplicate.",
             ) from exc
 
@@ -314,4 +308,7 @@ class QueueSender:
             len(articles),
             epub_path,
         )
-        return QueueSendResult("sent", len(articles), bundle_id, sent_at, title)
+        return QueueSendResult(
+            "sent", len(articles), bundle_id, sent_at, title,
+            provider_receipt=provider_receipt,
+        )

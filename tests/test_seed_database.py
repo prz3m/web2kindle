@@ -6,13 +6,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from server.api import create_app
-from web2kindle.database import (
+from server.database import (
     create_queue_engine,
     create_session_factory,
     initialize_database,
 )
-from web2kindle.queue_repository import QueueRepository
-from web2kindle.seed_database import generate_seed_database
+from server.queue_repository import QueueRepository
+from server.seed_database import generate_seed_database
 
 
 def read_seed(database_file: Path, content_root: Path):
@@ -126,7 +126,7 @@ def test_failed_force_generation_preserves_target_and_siblings(
     def fail(_repository: QueueRepository) -> None:
         raise RuntimeError("seed failed")
 
-    monkeypatch.setattr("web2kindle.seed_database.populate_seed_data", fail)
+    monkeypatch.setattr("server.seed_database.populate_seed_data", fail)
 
     with pytest.raises(RuntimeError, match="seed failed"):
         generate_seed_database(database_file, force=True)

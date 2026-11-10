@@ -1,23 +1,29 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from threading import Event, Lock, Thread
+from threading import Lock
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
-from web2kindle.article_queue import ArticleQueue
-from web2kindle.converter import DOCUMENTS_DIR
-from web2kindle.database import create_queue_engine, create_session_factory, initialize_database
-from web2kindle.queue_repository import QueueRepository
-from web2kindle.send_to_kindle import send_to_kindle
+from web2kindle.capture import DOCUMENTS_DIR
+from web2kindle.gmail import send_to_kindle
 
+from .article_queue import ArticleQueue
+from .database import create_queue_engine, create_session_factory, initialize_database
+from .queue_repository import QueueRepository
+from .workflow_errors import WorkflowError
+from .service.queue import QueueService
 from .frontend import mount_frontend
+from .errors import workflow_error_response
 from .routes import router
-from .sending import QueueSender
+from .settings import ServerSettings
+from .worker import DeliveryWorker
+from .service.delivery import QueueSender
 
 logger = logging.getLogger("web2kindle.server.api")
 
@@ -33,7 +39,7 @@ class _AppConfig:
 
 
 @asynccontextmanager
-async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     config: _AppConfig = app.state.config
     engine = create_queue_engine(config.queue_root, database_file=config.database_file)
     initialize_database(engine)
@@ -56,16 +62,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         queue_lock=app.state.queue_lock,
         send_interval_seconds=config.send_interval_seconds,
     )
-    stop = Event()
-
-    def send_loop() -> None:
-        while not stop.wait(1):
-            try:
-                app.state.sender.send_next()
-            except Exception:
-                logger.exception("Background sender tick failed")
-
-    worker = Thread(target=send_loop, name="article-sender", daemon=True)
+    worker = DeliveryWorker(app.state.sender.send_next)
     if config.start_sender:
         worker.start()
 
@@ -78,14 +75,13 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     try:
         yield
     finally:
-        stop.set()
-        if config.start_sender:
-            worker.join()
+        worker.stop()
         engine.dispose()
 
 
 def create_app(
     *,
+    settings: ServerSettings | None = None,
     documents_dir: str | Path | None = None,
     database_file: str | Path | None = None,
     simulate_send: bool = False,
@@ -95,6 +91,14 @@ def create_app(
     send_interval_seconds: float = 60,
     start_sender: bool = True,
 ) -> FastAPI:
+    if settings is not None:
+        documents_dir = settings.documents_dir
+        database_file = settings.database_file
+        simulate_send = settings.simulate_send
+        send_interval_seconds = settings.send_interval_seconds
+        start_sender = settings.start_sender
+        mount_static = settings.mount_static
+        frontend_dist_dir = settings.frontend_dist_dir
     if send_interval_seconds < 0:
         raise ValueError("send_interval_seconds must be nonnegative")
     config = _AppConfig(
@@ -106,6 +110,11 @@ def create_app(
         start_sender=start_sender,
     )
     app = FastAPI(lifespan=_lifespan)
+
+    @app.exception_handler(WorkflowError)
+    def workflow_error_handler(_request: Request, error: WorkflowError) -> JSONResponse:
+        return workflow_error_response(error)
+
     app.state.config = config
     app.state.send_lock = Lock()
     app.state.queue_lock = Lock()

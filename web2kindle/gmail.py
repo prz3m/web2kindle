@@ -1,5 +1,6 @@
 import base64
 import configparser
+import json
 import logging
 import os
 from email import encoders
@@ -7,18 +8,45 @@ from email.mime.base import MIMEBase
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from pathlib import Path
+from dataclasses import dataclass
 
-from google.auth.transport.requests import Request
-from google.oauth2.credentials import Credentials
-from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
+from .gmail_auth import load_credentials
+
 logger = logging.getLogger(__name__)
 
-SCOPES = [
-    "https://www.googleapis.com/auth/gmail.send",
-]
+@dataclass(frozen=True, slots=True)
+class GmailDeliveryError:
+    """Provider failure details that delivery policy needs to make a decision."""
+
+    status: int
+    retry_after: str | None
+    rate_limited: bool
+    uncertain: bool
+
+
+def translate_gmail_error(error: Exception) -> GmailDeliveryError | None:
+    """Translate Google SDK details without exposing them to delivery policy."""
+    if not isinstance(error, HttpError):
+        return None
+    reasons: set[str | None] = set()
+    try:
+        payload = json.loads(error.content)
+        reasons = {item.get("reason") for item in payload.get("error", {}).get("errors", [])}
+    except (ValueError, TypeError, AttributeError):
+        pass
+    status = error.resp.status
+    rate_limited = status == 429 or (status == 403 and bool(reasons & {
+        "rateLimitExceeded", "userRateLimitExceeded", "dailyLimitExceeded",
+    }))
+    return GmailDeliveryError(
+        status=status,
+        retry_after=error.resp.get("retry-after"),
+        rate_limited=rate_limited,
+        uncertain=status >= 500,
+    )
 
 
 def create_message_with_attachment(sender, to, subject, message_text, filename):
@@ -49,8 +77,6 @@ def create_message_with_attachment(sender, to, subject, message_text, filename):
 def send_to_kindle(file_name: str) -> str:
     secrets_dir = Path(os.environ.get("WEB2KINDLE_SECRETS_DIR", "."))
     config_path = secrets_dir / "web2kindle.conf"
-    token_path = secrets_dir / "token.json"
-    client_secret_path = secrets_dir / "client_secret.json"
 
     config = configparser.ConfigParser()
     try:
@@ -63,20 +89,7 @@ def send_to_kindle(file_name: str) -> str:
         logger.error("Cannot send article: web2kindle.conf is invalid")
         raise RuntimeError("web2kindle.conf is invalid")
 
-    creds = None
-    if token_path.exists():
-        creds = Credentials.from_authorized_user_file(str(token_path), SCOPES)
-    if not creds or not creds.valid:
-        if creds and creds.expired and creds.refresh_token:
-            logger.info("Refreshing expired Gmail credentials")
-            creds.refresh(Request())
-        else:
-            flow = InstalledAppFlow.from_client_secrets_file(
-                str(client_secret_path),
-                SCOPES,
-            )
-            creds = flow.run_local_server(port=0)
-        token_path.write_text(creds.to_json(), encoding="utf-8")
+    creds = load_credentials(secrets_dir)
 
     try:
         service = build("gmail", "v1", credentials=creds)

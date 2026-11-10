@@ -9,9 +9,10 @@ from httplib2 import Response
 
 from conftest import write_article
 from server.api import create_app
-from server.sending import QueueSender, QueueSendError
-from web2kindle.article_queue import ArticleQueue
-from web2kindle.queue_repository import ArticleDTO, canonical_utc
+from server.service.delivery import QueueSender
+from server.workflow_errors import QueueSendError
+from server.article_queue import ArticleQueue
+from server.queue_repository import ArticleDTO, canonical_utc
 
 
 def add(repository, identifier):
@@ -188,7 +189,8 @@ def test_real_bundle_send_combines_articles_and_reusing_bundle_keeps_history(rep
         add(repository, identifier)
         write_article(queue_root / 'pending' / identifier, identifier=identifier)
     bundle = repository.create_draft_bundle(title='Reading', article_ids=['b', 'a'])
-    sender.send(draft_bundle_id=bundle.bundle_id)
+    result = sender.send(draft_bundle_id=bundle.bundle_id)
+    assert result.provider_receipt == 'gmail-id'
     assert len(calls) == 1
     assert [article.identifier for article in repository.history()[0].articles] == ['b', 'a']
     repository.move_articles_to_bundle(['c'], bundle.bundle_id)
@@ -196,6 +198,41 @@ def test_real_bundle_send_combines_articles_and_reusing_bundle_keeps_history(rep
     sender.send(draft_bundle_id=bundle.bundle_id)
     assert len(calls) == 2
     assert sorted(item.article_count for item in repository.history()) == [1, 2]
+
+
+def test_authorization_failure_pauses_delivery_with_actionable_error(repository, queue_root, delivery):
+    from web2kindle.gmail_auth import GmailAuthorizationError
+    from server.workflow_errors import DeliveryAuthorizationRequired
+
+    sender, now, calls = delivery
+    add(repository, 'a')
+    write_article(queue_root / 'pending' / 'a', identifier='a')
+    repository.ungroup_articles(['a'], to_send=True)
+    sender.start_individual_sends()
+
+    def fail(_path):
+        calls.append(_path)
+        raise GmailAuthorizationError('Run get_new_token, then retry. No email was sent.')
+
+    sender._kindle_sender = fail
+    with pytest.raises(DeliveryAuthorizationRequired, match='get_new_token'):
+        sender.send(article_id='a')
+    assert repository.history() == []
+    article = repository.pending_articles().delivery_articles[0]
+    assert 'No email was sent' in article.send_error
+    now[0] += timedelta(seconds=60)
+    sender.send_next()
+    assert len(calls) == 1
+
+
+def test_simulated_delivery_has_no_provider_receipt(repository, delivery):
+    sender, _, calls = delivery
+    sender._simulate_send = True
+    add(repository, 'metadata-only')
+    result = sender.send(article_id='metadata-only')
+    assert result.status == 'sent'
+    assert result.provider_receipt is None
+    assert calls == []
 
 
 def test_restart_preserves_queue_cooldown_and_interruption_error(tmp_path):
@@ -235,22 +272,6 @@ def test_background_loop_requires_send_button(tmp_path):
         assert accepted.wait(5), 'The user-started batch did not send the article'
         with app.state.send_lock:
             assert len(app.state.repository.history()) == 1
-
-
-def test_send_now_captures_into_individual_queue(tmp_path, monkeypatch):
-    app = create_app(documents_dir=tmp_path, start_sender=False, mount_static=False)
-    with TestClient(app) as client:
-        def capture(document, url):
-            assert document == '<html>Article</html>'
-            assert url == 'https://example.com/a'
-            article = ArticleDTO('a', 'Article', 'en', url, 'example.com', '2026-11-09T10:00:00Z')
-            app.state.repository.upsert_pending(article)
-            return article
-        monkeypatch.setattr(app.state.article_queue, 'add', capture)
-        response = client.post('/send-now', params={'page': 'https://example.com/a'}, json={'document': '<html>Article</html>'})
-        assert response.json()['status'] == 'queued'
-        assert len(client.get('/api/queue').json()['to_send_articles']) == 1
-        assert client.get('/api/history').json()['bundles'] == []
 
 
 def test_send_button_takes_snapshot_and_does_not_include_later_additions(repository, queue_root, delivery):

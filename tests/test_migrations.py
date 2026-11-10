@@ -4,8 +4,8 @@ from pathlib import Path
 
 from sqlalchemy import inspect
 
-from web2kindle.database import create_queue_engine, sqlite_path, initialize_database
-from web2kindle.models import Base
+from server.database import create_queue_engine, sqlite_path, initialize_database
+from server.models import Base
 
 
 def test_schema_initialization_is_repeatable(tmp_path: Path) -> None:
@@ -70,7 +70,7 @@ def test_draft_bundles_table_schema(engine: object) -> None:
 
 def test_draft_bundle_foreign_key_restricts_deletion(engine: object) -> None:
     from sqlalchemy import text
-    from web2kindle.database import initialize_database
+    from server.database import initialize_database
 
     # Initialize the current schema
     initialize_database(engine)

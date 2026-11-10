@@ -23,6 +23,8 @@ class ArticleSummary(BaseModel):
 
 
 class DraftBundleSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     bundle_id: str
     title: str | None
     created_at: str
@@ -31,6 +33,8 @@ class DraftBundleSummary(BaseModel):
 
 
 class QueueResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     article_count: int
     draft_bundles: list[DraftBundleSummary]
     ungrouped_articles: list[ArticleSummary]
@@ -39,6 +43,8 @@ class QueueResponse(BaseModel):
 
 
 class SentBundle(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     bundle_id: str
     sent_at: str
     title: str | None = None
@@ -57,6 +63,8 @@ class SendStatusResponse(BaseModel):
 
 
 class SendResult(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     status: str
     article_count: int
     bundle_id: str | None
@@ -85,6 +93,10 @@ class RenameDraftBundleRequestModel(BaseModel):
 
 class DeleteEmptyDraftBundlesResult(BaseModel):
     deleted_bundle_ids: list[str]
+
+
+class UngroupedResult(BaseModel):
+    status: Literal["ungrouped"]
 
 
 class MoveArticlesRequestModel(BaseModel):

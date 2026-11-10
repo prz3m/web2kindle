@@ -17,7 +17,7 @@ from PIL import Image
 from trafilatura import extract_metadata
 
 from .epub_writer import EpubImage, write_epub
-from .send_to_kindle import send_to_kindle
+from .gmail import send_to_kindle
 from .trafilatura_wrapper import extract
 
 DOCUMENTS_DIR = Path(

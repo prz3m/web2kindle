@@ -3,7 +3,6 @@ import logging
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from hashlib import sha256
 from pathlib import Path, PurePosixPath
 from shutil import rmtree
 from urllib.parse import unquote, urlsplit
@@ -11,9 +10,9 @@ from uuid import uuid4
 
 from bs4 import BeautifulSoup
 
-from .converter import DOCUMENTS_DIR, Converter
-from .epub_writer import EpubArticle, EpubImage, write_epub
-from .queue_repository import ArticleDTO, QueueRepository, canonical_utc, source_host
+from .capture import DOCUMENTS_DIR, Converter
+from .epub_writer import EpubArticle, EpubImage
+from .epub_builder import build_epub
 
 logger = logging.getLogger(__name__)
 
@@ -86,22 +85,28 @@ class QueuedArticle:
         return self.directory / "article.html"
 
 
-class ArticleQueue:
-    def __init__(
-        self,
-        root: str | Path = QUEUE_DIRECTORY,
-        repository: QueueRepository | None = None,
-    ) -> None:
+class ContentStore:
+    """Persist captured article files and turn stored articles into EPUBs.
+
+    Queue state belongs to the server; this module deliberately knows only
+    about content on disk.
+    """
+
+    def __init__(self, root: str | Path = QUEUE_DIRECTORY) -> None:
         self.root = Path(root)
         self.pending_directory = self.root / "pending"
         self.sent_directory = self.root / "sent"
         self.staging_directory = self.root / ".staging"
         self.epub_directory = self.root / "epubs"
-        self.repository = repository
 
     def add(self, document: str | bytes, url: str) -> QueuedArticle:
         self._prepare_directories()
-        captured_at = canonical_utc()
+        captured_at = (
+            datetime.now(UTC)
+            .replace(microsecond=0)
+            .isoformat()
+            .replace("+00:00", "Z")
+        )
         identifier = uuid4().hex
         staging_path = self.staging_directory / identifier
         pending_path = self.pending_directory / identifier
@@ -130,8 +135,6 @@ class ArticleQueue:
             raise
 
         article = self._load_article(pending_path)
-        if self.repository is not None:
-            self.repository.upsert_pending(self._to_dto(article))
         logger.info(
             "Added article to queue: id=%s title=%r url=%s",
             article.identifier,
@@ -142,14 +145,6 @@ class ArticleQueue:
 
     def pending(self) -> list[QueuedArticle]:
         self._prepare_directories()
-        if self.repository is not None:
-            response = self.repository.pending_articles()
-            grouped = [
-                article
-                for bundle in response.draft_bundles
-                for article in bundle.articles
-            ] + list(response.ungrouped_articles) + list(response.to_send_articles) + list(response.delivery_articles)
-            return [self._from_dto(article) for article in grouped]
         articles = [
             self._load_article(path)
             for path in self.pending_directory.iterdir()
@@ -180,42 +175,22 @@ class ArticleQueue:
         )
         # Store under a per-bundle directory so same-named sends never collide;
         # the filename always carries the Kindle delivery prefix.
-        bundle_epub_directory = self.epub_directory / bundle_id
-        bundle_epub_directory.mkdir(parents=True, exist_ok=True)
         filename = slug if slug.startswith("w2k_") else f"w2k_{slug}"
-        output_path = bundle_epub_directory / f"{filename}.epub"
-        identifier_source = "\n".join(
-            article.identifier for article in queued_articles
-        )
-        publication_identifier = (
-            f"urn:sha256:{sha256(identifier_source.encode()).hexdigest()}"
-        )
-        epub_articles = [
-            self._to_epub_article(article) for article in queued_articles
-        ]
-        write_epub(
-            output_path,
+        output_path = build_epub(
+            output_directory=self.epub_directory,
+            bundle_id=bundle_id,
             title=resolved_title,
-            language=queued_articles[0].language or "en",
-            identifier=publication_identifier,
-            articles=epub_articles,
+            filename_stem=filename,
+            articles=[self._to_epub_article(article) for article in queued_articles],
+            article_identifiers=[article.identifier for article in queued_articles],
         )
         return output_path, bundle_id
 
-    def mark_sent(
+    def archive_sent(
         self,
         queued_articles: list[QueuedArticle],
         bundle_id: str,
-        sent_at: str | datetime | None = None,
-        title: str | None = None,
     ) -> None:
-        if self.repository is not None:
-            self.repository.finalize_sent(
-                bundle_id=bundle_id,
-                sent_at=sent_at or canonical_utc(),
-                articles=[self._to_dto(article) for article in queued_articles],
-                title=title,
-            )
         try:
             bundle_directory = self.sent_directory / bundle_id
             bundle_directory.mkdir(parents=True, exist_ok=True)
@@ -226,7 +201,7 @@ class ArticleQueue:
         except OSError:
             logger.exception("Delivery recorded, but article files could not be archived: %s", bundle_id)
         logger.info(
-            "Marked queued articles as sent: bundle=%s articles=%d",
+            "Archived queued articles as sent: bundle=%s articles=%d",
             bundle_id,
             len(queued_articles),
         )
@@ -286,30 +261,6 @@ class ArticleQueue:
         self.epub_directory.mkdir(parents=True, exist_ok=True)
 
     @staticmethod
-    def _to_dto(article: QueuedArticle) -> ArticleDTO:
-        return ArticleDTO(
-            identifier=article.identifier,
-            title=article.title,
-            language=article.language,
-            source_url=article.source_url,
-            source_host=article.source_host,
-            captured_at=article.captured_at,
-            directory=article.directory,
-        )
-
-    def _from_dto(self, article: ArticleDTO) -> QueuedArticle:
-        directory = article.directory or self.pending_directory / article.identifier
-        return QueuedArticle(
-            identifier=article.identifier,
-            title=article.title,
-            language=article.language,
-            source_url=article.source_url,
-            source_host=article.source_host,
-            captured_at=article.captured_at,
-            directory=directory,
-        )
-
-    @staticmethod
     def _load_article(directory: Path) -> QueuedArticle:
         metadata = json.loads(
             (directory / "metadata.json").read_text(encoding="utf-8")
@@ -319,7 +270,9 @@ class ArticleQueue:
             title=metadata["title"],
             language=metadata["language"],
             source_url=metadata["source_url"],
-            source_host=source_host(metadata["source_url"]),
+            source_host=(
+                host.lower() if (host := urlsplit(metadata["source_url"]).hostname) else None
+            ),
             captured_at=metadata["captured_at"],
             directory=directory,
         )

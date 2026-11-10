@@ -57,12 +57,15 @@ def main(argv=None):
     )
 
     from server.api import create_app
+    from server.settings import ServerSettings
 
     app = create_app(
-        documents_dir=args.documents_dir,
-        database_file=args.database_file,
-        simulate_send=args.simulate_send,
-        send_interval_seconds=args.send_interval_seconds,
+        settings=ServerSettings(
+            documents_dir=args.documents_dir,
+            database_file=args.database_file,
+            simulate_send=args.simulate_send,
+            send_interval_seconds=args.send_interval_seconds,
+        ),
     )
     uvicorn.run(app, host="127.0.0.1", port=11001)
 

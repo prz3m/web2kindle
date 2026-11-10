@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from conftest import write_article
 from server.api import create_app as _create_app
-from web2kindle.queue_repository import ArticleDTO
+from server.queue_repository import ArticleDTO
 
 
 def create_app(**kwargs):
@@ -326,7 +326,7 @@ def test_simulated_send_log_failure_does_not_fail_completed_send(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     errors = []
-    monkeypatch.setattr("server.sending.logger.exception", lambda *args: errors.append(args))
+    monkeypatch.setattr("server.service.delivery.logger.exception", lambda *args: errors.append(args))
     app = create_app(documents_dir=tmp_path, simulate_send=True, mount_static=False)
     with TestClient(app) as client:
         log_file = tmp_path / "queue" / "web2kindle.simulated-sends.log"

@@ -13,7 +13,6 @@ export default defineConfig({
       '/api': 'http://127.0.0.1:11001',
       '/queue': 'http://127.0.0.1:11001',
       '/send': 'http://127.0.0.1:11001',
-      '/send-now': 'http://127.0.0.1:11001',
       '/health': 'http://127.0.0.1:11001'
     }
   }

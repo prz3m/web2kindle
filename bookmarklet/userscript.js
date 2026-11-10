@@ -119,18 +119,6 @@
     unsafeWindow.open(API_BASE_URL, "_blank", "noopener");
   };
 
-  const sendNow = () =>
-    runOperation({
-      progressMessage: "Queuing article for individual delivery...",
-      operation: () =>
-        post("send-now", {
-          body: { document: document.documentElement.innerHTML },
-          pageUrl: location.href,
-        }),
-      successMessage: () => "Queued for individual delivery",
-    });
-
   unsafeWindow.addEventListener("send-to-kindle", addArticle);
   unsafeWindow.addEventListener("send-kindle-queue", sendQueue);
-  unsafeWindow.addEventListener("send-to-kindle-now", sendNow);
 })();

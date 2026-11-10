@@ -5,9 +5,10 @@ import tempfile
 import pytest
 
 from conftest import write_article
-from web2kindle.article_queue import ArticleQueue, QueuedArticle, ascii_safe_filename, resolve_publication_title
+from server.article_queue import ArticleQueue
+from web2kindle.content_store import QueuedArticle, ascii_safe_filename, resolve_publication_title
 from web2kindle.epub_writer import EpubImage, write_epub
-from web2kindle.queue_repository import ArticleDTO
+from server.queue_repository import ArticleDTO
 
 
 def test_logs_write_summary(tmp_path: Path, monkeypatch) -> None:

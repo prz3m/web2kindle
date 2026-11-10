@@ -8,8 +8,8 @@ import pytest
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from web2kindle.database import create_queue_engine, create_session_factory, initialize_database
-from web2kindle.queue_repository import QueueRepository
+from server.database import create_queue_engine, create_session_factory, initialize_database
+from server.queue_repository import QueueRepository
 
 
 @pytest.fixture
