@@ -402,9 +402,9 @@ class KindleSoup:
         local_path = self.img_directory / f"{url_hash}-{source_name}"
 
         try:
-            with httpx2.get(
+            with httpx2.stream(
+                "GET",
                 image_url,
-                stream=True,
                 headers=HEADERS,
                 timeout=REQUEST_TIMEOUT_SECONDS,
             ) as response:
