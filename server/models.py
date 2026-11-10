@@ -37,7 +37,6 @@ class SentBundleRecord(Base):
 class ArticleRecord(Base):
     __tablename__ = "articles"
     __table_args__ = (
-        CheckConstraint("queued_for_send_at IS NULL OR (draft_bundle_id IS NULL AND sent_bundle_id IS NULL)"),
         CheckConstraint("draft_bundle_id IS NULL OR sent_bundle_id IS NULL"),
     )
 
@@ -47,9 +46,6 @@ class ArticleRecord(Base):
     source_url: Mapped[str] = mapped_column(Text, nullable=False)
     source_host: Mapped[str | None] = mapped_column(Text, nullable=True)
     captured_at: Mapped[str] = mapped_column(Text, nullable=False)
-    queued_for_send_at: Mapped[str | None] = mapped_column(Text)
-    sending_at: Mapped[str | None] = mapped_column(Text)
-    send_error: Mapped[str | None] = mapped_column(Text)
     sent_bundle_id: Mapped[str | None] = mapped_column(
         Text,
         ForeignKey("sent_bundles.id", ondelete="RESTRICT", name="fk_articles_sent_bundle_id"),
@@ -70,14 +66,19 @@ class ArticleRecord(Base):
     )
 
 
-class IndividualDeliveryRecord(Base):
-    """Articles in a user-started batch, separate from the staging queue."""
+class DeliveryJobRecord(Base):
+    """The full lifecycle of one individually delivered article."""
 
-    __tablename__ = "individual_deliveries"
+    __tablename__ = "delivery_jobs"
+    __table_args__ = (
+        CheckConstraint("status IN ('staged', 'ready', 'sending', 'failed')"),
+    )
     article_id: Mapped[str] = mapped_column(
         Text, ForeignKey("articles.id", ondelete="CASCADE"), primary_key=True,
     )
     requested_at: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="staged")
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class SendStateRecord(Base):

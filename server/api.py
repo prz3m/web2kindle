@@ -17,7 +17,7 @@ from .article_queue import ArticleQueue
 from .database import create_queue_engine, create_session_factory, initialize_database
 from .queue_repository import QueueRepository
 from .workflow_errors import WorkflowError
-from .service.queue import QueueService
+from .service.queue import QueueWorkflow
 from .frontend import mount_frontend
 from .errors import workflow_error_response
 from .routes import router
@@ -62,7 +62,14 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
         queue_lock=app.state.queue_lock,
         send_interval_seconds=config.send_interval_seconds,
     )
-    worker = DeliveryWorker(app.state.sender.send_next)
+    app.state.workflow = QueueWorkflow(
+        repository=repository,
+        article_queue=app.state.article_queue,
+        sender=app.state.sender,
+        queue_lock=app.state.queue_lock,
+        send_lock=app.state.send_lock,
+    )
+    worker = DeliveryWorker(app.state.workflow.send_next)
     if config.start_sender:
         worker.start()
 

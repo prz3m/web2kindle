@@ -32,9 +32,6 @@ def test_schema_matches_orm_tables(engine: object) -> None:
         "sent_bundle_id",
         "draft_bundle_id",
         "reading_position",
-        "queued_for_send_at",
-        "sending_at",
-        "send_error",
     }
     article_foreign_keys = {
         (fk["constrained_columns"][0], fk["referred_table"], fk["name"])
@@ -55,6 +52,8 @@ def test_schema_matches_orm_tables(engine: object) -> None:
         "articles_draft_bundle_order",
         "articles_by_bundle",
     } <= article_index_names
+    delivery_columns = {column["name"] for column in inspector.get_columns("delivery_jobs")}
+    assert delivery_columns == {"article_id", "requested_at", "status", "error"}
 
 
 def test_draft_bundles_table_schema(engine: object) -> None:

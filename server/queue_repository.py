@@ -9,7 +9,7 @@ import uuid
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session, selectinload, sessionmaker
 
-from .models import ArticleRecord, DraftBundleRecord, IndividualDeliveryRecord, SentBundleRecord, SendStateRecord
+from .models import ArticleRecord, DeliveryJobRecord, DraftBundleRecord, SentBundleRecord, SendStateRecord
 
 @dataclass(frozen=True, slots=True)
 class ArticleDTO:
@@ -141,14 +141,19 @@ class QueueRepository:
                 .order_by(ArticleRecord.captured_at, ArticleRecord.id)
             ).all()
             
+            jobs = {
+                job.article_id: job
+                for job in session.scalars(select(DeliveryJobRecord))
+            }
             ungrouped_article_dtos = [
-                self._article_dto(article, self.pending_directory / article.id)
+                self._article_dto(article, self.pending_directory / article.id, jobs.get(article.id))
                 for article in ungrouped_articles
             ]
-            
-            delivery_ids = set(session.scalars(select(IndividualDeliveryRecord.article_id)))
-            delivering = [article for article in ungrouped_article_dtos if article.identifier in delivery_ids or article.send_error]
-            staged = [article for article in ungrouped_article_dtos if article.identifier not in delivery_ids and not article.send_error]
+            delivering = [
+                article for article in ungrouped_article_dtos
+                if jobs.get(article.identifier) and jobs[article.identifier].status != "staged"
+            ]
+            staged = [article for article in ungrouped_article_dtos if article not in delivering]
             to_send = sorted(
                 (article for article in staged if article.queued_for_send_at),
                 key=lambda article: (article.queued_for_send_at, article.identifier),
@@ -169,33 +174,24 @@ class QueueRepository:
     def individual_delivery_ids(self) -> list[str]:
         with self.session_factory() as session:
             return list(session.scalars(
-                select(IndividualDeliveryRecord.article_id)
-                .join(ArticleRecord, ArticleRecord.id == IndividualDeliveryRecord.article_id)
-                .where(ArticleRecord.send_error.is_(None))
-                .order_by(IndividualDeliveryRecord.requested_at, IndividualDeliveryRecord.article_id)
+                select(DeliveryJobRecord.article_id)
+                .where(DeliveryJobRecord.status.in_(("ready", "sending")))
+                .order_by(DeliveryJobRecord.requested_at, DeliveryJobRecord.article_id)
             ))
 
     def start_individual_deliveries(self) -> int:
         with self.session_factory() as session, session.begin():
-            articles = session.scalars(
-                select(ArticleRecord)
-                .where(ArticleRecord.queued_for_send_at.isnot(None))
-                .where(ArticleRecord.sent_bundle_id.is_(None))
-                .where(ArticleRecord.sending_at.is_(None))
-                .where(ArticleRecord.send_error.is_(None))
-                .where(ArticleRecord.id.not_in(select(IndividualDeliveryRecord.article_id)))
+            jobs = session.scalars(
+                select(DeliveryJobRecord).where(DeliveryJobRecord.status == "staged")
             ).all()
-            for article in articles:
-                session.add(IndividualDeliveryRecord(
-                    article_id=article.id, requested_at=article.queued_for_send_at,
-                ))
-                article.queued_for_send_at = None
-            return len(articles)
+            for job in jobs:
+                job.status = "ready"
+            return len(jobs)
 
     def finish_individual_delivery(self, identifier: str) -> None:
         with self.session_factory() as session, session.begin():
-            session.execute(delete(IndividualDeliveryRecord).where(
-                IndividualDeliveryRecord.article_id == identifier,
+            session.execute(delete(DeliveryJobRecord).where(
+                DeliveryJobRecord.article_id == identifier,
             ))
 
     def set_cooldown(self, until: str, *, rate_limited: bool = False, reset: bool = False) -> int:
@@ -215,28 +211,22 @@ class QueueRepository:
 
     def mark_sending(self, article_ids: list[str]) -> None:
         with self.session_factory() as session, session.begin():
-            session.execute(update(ArticleRecord).where(ArticleRecord.id.in_(article_ids)).values(
-                sending_at=canonical_utc(), send_error=None,
+            session.execute(update(DeliveryJobRecord).where(DeliveryJobRecord.article_id.in_(article_ids)).values(
+                status="sending", error=None,
             ))
 
     def finish_attempt(self, article_ids: list[str], error: str | None) -> None:
         with self.session_factory() as session, session.begin():
-            session.execute(update(ArticleRecord).where(ArticleRecord.id.in_(article_ids)).values(
-                sending_at=None, send_error=error,
-                **({"queued_for_send_at": None} if error else {}),
+            session.execute(update(DeliveryJobRecord).where(DeliveryJobRecord.article_id.in_(article_ids)).values(
+                status="failed" if error else "ready", error=error,
             ))
 
     def recover_interrupted_sends(self) -> None:
         with self.session_factory() as session, session.begin():
-            session.execute(update(ArticleRecord).where(ArticleRecord.sending_at.isnot(None)).values(
-                sending_at=None,
-                send_error="Delivery was interrupted. Check Gmail before retrying to avoid a duplicate.",
+            session.execute(update(DeliveryJobRecord).where(DeliveryJobRecord.status == "sending").values(
+                status="failed",
+                error="Delivery was interrupted. Check Gmail before retrying to avoid a duplicate.",
             ))
-            # Normalize batches created by older servers, which left articles staged.
-            session.execute(update(ArticleRecord).where(
-                ArticleRecord.id.in_(select(IndividualDeliveryRecord.article_id))
-                | ArticleRecord.send_error.isnot(None)
-            ).values(queued_for_send_at=None))
 
     def history(self) -> list[SentBundleDTO]:
         with self.session_factory() as session:
@@ -286,6 +276,9 @@ class QueueRepository:
         if not articles:
             raise ValueError("Cannot create a sent bundle without articles")
         with self.session_factory() as session, session.begin():
+            session.execute(delete(DeliveryJobRecord).where(
+                DeliveryJobRecord.article_id.in_([article.identifier for article in articles]),
+            ))
             bundle = session.get(SentBundleRecord, bundle_id)
             if bundle is None:
                 session.add(
@@ -322,7 +315,7 @@ class QueueRepository:
                 select(ArticleRecord)
                 .where(ArticleRecord.id.in_(article_ids))
                 .where(ArticleRecord.sent_bundle_id.is_(None))
-                .where(ArticleRecord.sending_at.is_(None))
+                .where(~ArticleRecord.id.in_(select(DeliveryJobRecord.article_id).where(DeliveryJobRecord.status == "sending")))
             ).all()
 
             if len(articles) != len(article_ids):
@@ -333,9 +326,7 @@ class QueueRepository:
             ordered_articles = [by_id[identifier] for identifier in article_ids]
 
             for i, article in enumerate(ordered_articles):
-                session.execute(delete(IndividualDeliveryRecord).where(IndividualDeliveryRecord.article_id == article.id))
-                article.queued_for_send_at = None
-                article.send_error = None
+                session.execute(delete(DeliveryJobRecord).where(DeliveryJobRecord.article_id == article.id))
                 article.draft_bundle_id = bundle_id
                 article.reading_position = i
 
@@ -394,14 +385,14 @@ class QueueRepository:
                 select(ArticleRecord).where(ArticleRecord.draft_bundle_id == bundle_id)
             ).all()
 
-            if any(article.sending_at for article in articles):
+            sending_ids = set(session.scalars(select(DeliveryJobRecord.article_id).where(DeliveryJobRecord.status == "sending")))
+            if any(article.id in sending_ids for article in articles):
                 raise ValueError("Articles in this bundle are being sent")
 
             for article in articles:
                 article.draft_bundle_id = None
                 article.reading_position = None
-                article.queued_for_send_at = None
-                article.send_error = None
+                session.execute(delete(DeliveryJobRecord).where(DeliveryJobRecord.article_id == article.id))
 
             session.delete(bundle)
             session.commit()
@@ -432,7 +423,7 @@ class QueueRepository:
                 select(ArticleRecord)
                 .where(ArticleRecord.id.in_(article_ids))
                 .where(ArticleRecord.sent_bundle_id.is_(None))
-                .where(ArticleRecord.sending_at.is_(None))
+                .where(~ArticleRecord.id.in_(select(DeliveryJobRecord.article_id).where(DeliveryJobRecord.status == "sending")))
             ).all()
 
             if len(articles) != len(article_ids):
@@ -466,9 +457,7 @@ class QueueRepository:
             ]
 
             for i, article in enumerate(ordered_target):
-                session.execute(delete(IndividualDeliveryRecord).where(IndividualDeliveryRecord.article_id == article.id))
-                article.queued_for_send_at = None
-                article.send_error = None
+                session.execute(delete(DeliveryJobRecord).where(DeliveryJobRecord.article_id == article.id))
                 article.draft_bundle_id = bundle_id
                 article.reading_position = i
             session.flush()
@@ -487,7 +476,7 @@ class QueueRepository:
                 select(ArticleRecord)
                 .where(ArticleRecord.id.in_(article_ids))
                 .where(ArticleRecord.sent_bundle_id.is_(None))
-                .where(ArticleRecord.sending_at.is_(None))
+                .where(~ArticleRecord.id.in_(select(DeliveryJobRecord.article_id).where(DeliveryJobRecord.status == "sending")))
             ).all()
 
             if len(articles) != len(article_ids):
@@ -500,9 +489,17 @@ class QueueRepository:
             for article in articles:
                 article.draft_bundle_id = None
                 article.reading_position = None
-                session.execute(delete(IndividualDeliveryRecord).where(IndividualDeliveryRecord.article_id == article.id))
-                article.queued_for_send_at = (article.queued_for_send_at or canonical_utc()) if to_send else None
-                article.send_error = None
+                if to_send:
+                    job = session.get(DeliveryJobRecord, article.id)
+                    if job is None:
+                        session.add(DeliveryJobRecord(
+                            article_id=article.id, requested_at=canonical_utc(), status="staged",
+                        ))
+                    else:
+                        job.status = "staged"
+                        job.error = None
+                else:
+                    session.execute(delete(DeliveryJobRecord).where(DeliveryJobRecord.article_id == article.id))
             session.flush()
 
             for bundle_id in bundle_ids:
@@ -544,7 +541,9 @@ class QueueRepository:
             article.reading_position = i
 
     @staticmethod
-    def _article_dto(row: ArticleRecord, directory: Path | None) -> ArticleDTO:
+    def _article_dto(
+        row: ArticleRecord, directory: Path | None, job: DeliveryJobRecord | None = None,
+    ) -> ArticleDTO:
         return ArticleDTO(
             identifier=row.id,
             title=row.title,
@@ -553,9 +552,9 @@ class QueueRepository:
             source_host=row.source_host,
             captured_at=row.captured_at,
             directory=directory,
-            queued_for_send_at=row.queued_for_send_at,
-            sending_at=row.sending_at,
-            send_error=row.send_error,
+            queued_for_send_at=job.requested_at if job and job.status == "staged" else None,
+            sending_at=job.requested_at if job and job.status == "sending" else None,
+            send_error=job.error if job else None,
         )
 
     @staticmethod
@@ -576,10 +575,7 @@ class QueueRepository:
         row.source_host = source_host(row.source_url)
         row.captured_at = canonical_utc(article.captured_at)
         if sent_bundle_id is not None:
-            session.execute(delete(IndividualDeliveryRecord).where(IndividualDeliveryRecord.article_id == article.identifier))
-            row.queued_for_send_at = None
-            row.sending_at = None
-            row.send_error = None
+            session.execute(delete(DeliveryJobRecord).where(DeliveryJobRecord.article_id == article.identifier))
         row.sent_bundle_id = sent_bundle_id
         if reading_position is not None:
             row.reading_position = reading_position

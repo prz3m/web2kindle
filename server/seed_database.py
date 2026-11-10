@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import mkstemp
 
 from .database import create_queue_engine, create_session_factory, initialize_database
-from .models import ArticleRecord, DraftBundleRecord
+from .models import DeliveryJobRecord, DraftBundleRecord
 from .queue_repository import ArticleDTO, QueueRepository, canonical_utc
 
 
@@ -197,10 +197,12 @@ def populate_seed_data(repository: QueueRepository) -> None:
     # Include ready articles and a visible error in the individual-delivery pane.
     with repository.session_factory() as session, session.begin():
         for position, article in enumerate(pending[8:11]):
-            row = session.get(ArticleRecord, article.identifier)
-            row.queued_for_send_at = canonical_utc(datetime(2026, 9, 11, 8, position, tzinfo=UTC))
-            if position == 2:
-                row.send_error = "Example delivery error. Retry or move back to Inbox."
+            session.add(DeliveryJobRecord(
+                article_id=article.identifier,
+                requested_at=canonical_utc(datetime(2026, 9, 11, 8, position, tzinfo=UTC)),
+                status="failed" if position == 2 else "staged",
+                error="Example delivery error. Retry or move back to Inbox." if position == 2 else None,
+            ))
 
     for bundle_id, sent_at, articles in SENT_BUNDLES:
         repository.finalize_sent(

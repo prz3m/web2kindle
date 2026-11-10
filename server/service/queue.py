@@ -39,8 +39,8 @@ _DELIVERY_ERRORS: dict[type[QueueSendError], type[WorkflowError]] = {
 }
 
 
-class QueueService:
-    """Coordinates queue workflows while keeping HTTP out of queue state changes."""
+class QueueWorkflow:
+    """The application module for capture, organisation, and delivery workflows."""
 
     def __init__(
         self,
@@ -82,6 +82,10 @@ class QueueService:
             return self._sender.send(draft_bundle_id=bundle_id)
         except QueueSendError as exc:
             self._raise_send_error(exc)
+
+    def send_next(self) -> None:
+        """Advance the persistent individual-delivery queue once."""
+        self._sender.send_next()
 
     def create_draft_bundle(self, *, title: str | None, article_ids: list[str]):
         with self._queue_lock:

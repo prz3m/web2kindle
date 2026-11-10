@@ -4,13 +4,12 @@ import logging
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 
 from .queue_repository import QueueRepository
 
 from .workflow_errors import InvalidSendTarget
-from .service.queue import QueueService
-from .dependencies import get_queue_repository, get_queue_service
+from .service.queue import QueueWorkflow
 from .schemas import (
     BundleOrderRequestModel,
     CreateDraftBundleRequestModel,
@@ -30,7 +29,15 @@ from .schemas import (
 logger = logging.getLogger("web2kindle.server.api")
 router = APIRouter()
 
-QueueServiceDependency = Annotated[QueueService, Depends(get_queue_service)]
+def get_queue_repository(request: Request) -> QueueRepository:
+    return request.app.state.repository
+
+
+def get_queue_workflow(request: Request) -> QueueWorkflow:
+    return request.app.state.workflow
+
+
+QueueWorkflowDependency = Annotated[QueueWorkflow, Depends(get_queue_workflow)]
 QueueRepositoryDependency = Annotated[QueueRepository, Depends(get_queue_repository)]
 
 
@@ -42,7 +49,7 @@ def health_get():
 @router.post("/queue")
 def queue_article_post(
     request_body: SendArticlePostRequestModel,
-    service: QueueServiceDependency,
+    service: QueueWorkflowDependency,
     page: str,
 ):
     logger.info("Adding article to queue: page=%s", page)
@@ -68,7 +75,7 @@ def history_get(repository: QueueRepositoryDependency):
 
 @router.get("/api/send-status", response_model=SendStatusResponse)
 def send_status_get(
-    service: QueueServiceDependency,
+    service: QueueWorkflowDependency,
     repository: QueueRepositoryDependency,
 ):
     return {
@@ -79,7 +86,7 @@ def send_status_get(
 
 
 @router.post("/api/send-individuals", response_model=SendResult)
-def send_individuals_post(service: QueueServiceDependency):
+def send_individuals_post(service: QueueWorkflowDependency):
     return service.start_individual_deliveries()
 
 
@@ -93,7 +100,7 @@ def send_individuals_post(service: QueueServiceDependency):
         502: {"model": Problem},
     },
 )
-def send_api_post(request_body: SendRequestModel, service: QueueServiceDependency):
+def send_api_post(request_body: SendRequestModel, service: QueueWorkflowDependency):
     if (request_body.article_id is None) == (request_body.draft_bundle_id is None):
         raise InvalidSendTarget("Provide exactly one of article_id or draft_bundle_id")
     if request_body.article_id is not None:
@@ -109,7 +116,7 @@ def send_api_post(request_body: SendRequestModel, service: QueueServiceDependenc
 )
 def draft_bundle_post(
     request_body: CreateDraftBundleRequestModel,
-    service: QueueServiceDependency,
+    service: QueueWorkflowDependency,
 ):
     bundle = service.create_draft_bundle(
         title=request_body.title, article_ids=request_body.article_ids,
@@ -121,7 +128,7 @@ def draft_bundle_post(
     "/api/draft-bundles/empty",
     response_model=DeleteEmptyDraftBundlesResult,
 )
-def empty_draft_bundles_delete(service: QueueServiceDependency):
+def empty_draft_bundles_delete(service: QueueWorkflowDependency):
     return {"deleted_bundle_ids": service.delete_empty_draft_bundles()}
 
 
@@ -133,7 +140,7 @@ def empty_draft_bundles_delete(service: QueueServiceDependency):
 def draft_bundle_patch(
     bundle_id: str,
     request_body: RenameDraftBundleRequestModel,
-    service: QueueServiceDependency,
+    service: QueueWorkflowDependency,
 ):
     bundle = service.rename_draft_bundle(
         bundle_id=bundle_id, title=request_body.title,
@@ -142,7 +149,7 @@ def draft_bundle_patch(
 
 
 @router.delete("/api/draft-bundles/{bundle_id}", responses={404: {"model": Problem}})
-def draft_bundle_delete(bundle_id: str, service: QueueServiceDependency):
+def draft_bundle_delete(bundle_id: str, service: QueueWorkflowDependency):
     service.delete_draft_bundle(bundle_id)
     return {"status": "deleted"}
 
@@ -154,7 +161,7 @@ def draft_bundle_delete(bundle_id: str, service: QueueServiceDependency):
 )
 def articles_grouping_patch(
     request_body: MoveArticlesRequestModel,
-    service: QueueServiceDependency,
+    service: QueueWorkflowDependency,
 ):
     bundle = service.move_articles(
         article_ids=request_body.article_ids,
@@ -175,7 +182,7 @@ def articles_grouping_patch(
 def draft_bundle_order_put(
     bundle_id: str,
     request_body: BundleOrderRequestModel,
-    service: QueueServiceDependency,
+    service: QueueWorkflowDependency,
 ):
     bundle = service.reorder_draft_bundle(
         bundle_id=bundle_id, article_ids=request_body.article_ids,
