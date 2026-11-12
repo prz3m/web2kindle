@@ -17,6 +17,7 @@ type WorkspaceProps = {
   bundles: DraftBundleSummary[]
   toSend: ArticleSummary[]
   onSendIndividuals: () => void
+  onMoveInboxToSend: () => void
   activeDropContainer?: string
   dragDisabled: boolean
   sendDisabled: boolean
@@ -36,6 +37,7 @@ export function QueueWorkspace({
   bundles,
   toSend,
   onSendIndividuals,
+  onMoveInboxToSend,
   activeDropContainer,
   dragDisabled,
   sendDisabled,
@@ -76,6 +78,12 @@ export function QueueWorkspace({
           <div>
             <h2 className={workspaceTitle}>Inbox</h2>
           </div>
+          <Button
+            onClick={onMoveInboxToSend}
+            disabled={dragDisabled || !groups.length}
+          >
+            Move all to To send
+          </Button>
         </div>
         <div className={sourceGroups}>
           {groups.length ? groups.map((group) => (

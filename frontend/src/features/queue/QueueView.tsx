@@ -36,6 +36,7 @@ export function QueueView({ onSent }: { onSent: () => void }) {
     deleteBundle,
     deleteEmptyBundles,
     moveArticle,
+    moveInboxToSend,
     mutationPending,
     newBundleId,
     renameBundle
@@ -123,6 +124,7 @@ export function QueueView({ onSent }: { onSent: () => void }) {
           groups={groups}
           bundles={queue.data?.draft_bundles ?? []}
           toSend={startingIndividuals ? [] : queue.data?.to_send_articles ?? []}
+          onMoveInboxToSend={() => void moveInboxToSend()}
           onSendIndividuals={() => void sendIndividuals()}
           activeDropContainer={activeDropContainer}
           dragDisabled={editingDisabled}

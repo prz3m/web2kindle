@@ -157,6 +157,28 @@ export function useQueueMutations(queue: QueueController) {
     [displayActionError, mutationPending, queue]
   )
 
+  const moveInboxToSend = useCallback(
+    () => {
+      const articleIds = queue.data?.ungrouped_articles.map((article) => article.identifier) ?? []
+      if (!articleIds.length) return Promise.resolve(false)
+      return runMutation(
+        () => apiClient.moveArticles({ article_ids: articleIds, destination: 'to_send' }),
+        () => {
+          queue.updateData((current) => ({
+            ...current,
+            ungrouped_articles: [],
+            to_send_articles: [
+              ...current.to_send_articles,
+              ...current.ungrouped_articles
+            ]
+          }))
+        },
+        queue.reload
+      )
+    },
+    [queue, runMutation]
+  )
+
   const clearActionError = useCallback(() => setActionError(undefined), [])
   const completeInitialEdit = useCallback(() => setNewBundleId(undefined), [])
 
@@ -168,6 +190,7 @@ export function useQueueMutations(queue: QueueController) {
     deleteBundle,
     deleteEmptyBundles,
     moveArticle,
+    moveInboxToSend,
     mutationPending,
     newBundleId,
     renameBundle

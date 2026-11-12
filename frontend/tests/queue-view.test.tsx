@@ -102,6 +102,27 @@ describe('Queue view', () => {
     expect(screen.getByRole('button', { name: 'Move Alpha' })).toBeInTheDocument()
   })
 
+  it('moves all Inbox articles to To send at once', async () => {
+    const fetchMock = stubQueue(queuePayload({
+      ungrouped_articles: [alpha, beta]
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<App />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Move all to To send' }))
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/articles/grouping',
+        expect.objectContaining({
+          method: 'PATCH',
+          body: JSON.stringify({ article_ids: ['a', 'b'], destination: 'to_send' })
+        })
+      )
+    )
+  })
+
   it('creates an empty bundle first and focuses its title input', async () => {
     const created = bundle('new-bundle', null, [])
     const fetchMock = stubQueue(queuePayload(), created)
