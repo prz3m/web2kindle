@@ -123,6 +123,23 @@ describe('Queue view', () => {
     )
   })
 
+  it('polls for new Inbox items while the page is visible', async () => {
+    vi.useFakeTimers()
+    const payload = queuePayload({ ungrouped_articles: [alpha] })
+    const fetchMock = stubQueue(payload)
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<App />)
+    expect(await screen.findByText('Alpha')).toBeInTheDocument()
+
+    payload.ungrouped_articles = [gamma]
+    await vi.advanceTimersByTimeAsync(3000)
+
+    expect(await screen.findByText('Gamma')).toBeInTheDocument()
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/api/queue'))).toHaveLength(2)
+    vi.useRealTimers()
+  })
+
   it('creates an empty bundle first and focuses its title input', async () => {
     const created = bundle('new-bundle', null, [])
     const fetchMock = stubQueue(queuePayload(), created)
