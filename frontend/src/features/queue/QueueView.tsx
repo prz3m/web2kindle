@@ -37,6 +37,7 @@ export function QueueView({ onSent }: { onSent: () => void }) {
     deleteEmptyBundles,
     moveArticle,
     moveInboxToSend,
+    removeArticle,
     mutationPending,
     newBundleId,
     renameBundle
@@ -137,6 +138,7 @@ export function QueueView({ onSent }: { onSent: () => void }) {
           onRenameBundle={renameBundle}
           onSendBundle={(bundleId) => void sender.send({ draft_bundle_id: bundleId })}
           onSendArticle={(articleId) => void sender.send({ article_id: articleId })}
+          onRemoveArticle={(articleId) => void removeArticle(articleId)}
           onInitialEditComplete={completeInitialEdit}
         />
       </DragDropProvider>

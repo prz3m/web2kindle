@@ -29,6 +29,7 @@ type WorkspaceProps = {
   onRenameBundle: (bundleId: string, title: string) => Promise<boolean>
   onSendBundle: (bundleId: string) => void
   onSendArticle: (articleId: string) => void
+  onRemoveArticle: (articleId: string) => void
   onInitialEditComplete: () => void
 }
 
@@ -49,6 +50,7 @@ export function QueueWorkspace({
   onRenameBundle,
   onSendBundle,
   onSendArticle,
+  onRemoveArticle,
   onInitialEditComplete
 }: WorkspaceProps) {
   const sourceDrop = useDroppable<ArticleDropData>({
@@ -94,6 +96,7 @@ export function QueueWorkspace({
               dragDisabled={dragDisabled}
               sendDisabled={enqueueDisabled}
               onSendArticle={onSendArticle}
+              onRemoveArticle={onRemoveArticle}
             />
           )) : <p className={emptyMessage}>Your inbox is empty.</p>}
         </div>
@@ -150,6 +153,7 @@ export function QueueWorkspace({
               sendDisabled={sendDisabled}
               onSendBundle={onSendBundle}
               onSendArticle={onSendArticle}
+              onRemoveArticle={onRemoveArticle}
               onRename={onRenameBundle}
               onDelete={onDeleteBundle}
               onInitialEditComplete={onInitialEditComplete}
