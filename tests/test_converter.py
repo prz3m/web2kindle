@@ -69,16 +69,16 @@ def test_downloads_an_image_to_the_expected_path(tmp_path: Path) -> None:
             yield image_bytes
 
     @contextmanager
-    def fake_get(url: str, **kwargs):
+    def fake_stream(method: str, url: str, **kwargs):
+        assert method == "GET"
         assert url == "https://example.com/image.png"
         assert kwargs == {
-            "stream": True,
             "headers": converter_module.HEADERS,
             "timeout": converter_module.REQUEST_TIMEOUT_SECONDS,
         }
         yield FakeResponse()
 
-    with patch.object(converter_module.httpx2, "get", fake_get):
+    with patch.object(converter_module.httpx2, "stream", fake_stream):
         soup = make_soup(tmp_path)
         local_path = soup._download_image("https://example.com/image.png")
 
@@ -90,10 +90,11 @@ def test_removes_a_partial_file_when_the_image_download_fails(tmp_path: Path) ->
     documents_dir = tmp_path / "documents"
 
     @contextmanager
-    def fake_get(url: str, **kwargs):
+    def fake_stream(method: str, url: str, **kwargs):
+        assert method == "GET"
         yield FakeFailingResponse()
 
-    with patch.object(converter_module.httpx2, "get", fake_get):
+    with patch.object(converter_module.httpx2, "stream", fake_stream):
         soup = make_soup(tmp_path)
         local_path = soup._download_image("https://example.com/image.png")
 
