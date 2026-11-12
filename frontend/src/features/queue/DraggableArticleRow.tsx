@@ -22,6 +22,7 @@ type Props = {
   disabled: boolean
   sendDisabled: boolean
   onSendArticle: (articleId: string) => void
+  onRemoveArticle: (articleId: string) => void
 }
 
 const inboxSensors = [
@@ -34,7 +35,8 @@ export function DraggableArticleRow({
   containerId,
   disabled,
   sendDisabled,
-  onSendArticle
+  onSendArticle,
+  onRemoveArticle
 }: Props) {
   const draggable = useDraggable<ArticleDragData>({
     id: `article:${article.identifier}`,
@@ -68,11 +70,12 @@ export function DraggableArticleRow({
       {droppable.isDropTarget ? <span className={dropIndicator} aria-hidden /> : null}
       <ArticleRow
         article={article}
-        showActions={containerId === TO_SEND_CONTAINER_KEY}
+        showActions
         sourceLabel={containerId ? article.source_host ?? 'Unknown source' : undefined}
         dragHandleRef={(element) => draggable.handleRef(element)}
         sendDisabled={sendDisabled}
         onSend={onSendArticle}
+        onRemove={onRemoveArticle}
       />
     </li>
   )

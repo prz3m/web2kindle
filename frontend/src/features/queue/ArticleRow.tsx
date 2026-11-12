@@ -9,6 +9,7 @@ type Props = {
   sourceLabel?: string
   sendDisabled?: boolean
   onSend?: (identifier: string) => void
+  onRemove?: (identifier: string) => void
   dragHandleRef?: (element: HTMLButtonElement | null) => void
 }
 
@@ -18,6 +19,7 @@ export function ArticleRow({
   showActions = true,
   sendDisabled = false,
   onSend,
+  onRemove,
   dragHandleRef
 }: Props) {
   const href = safeSourceHref(article.source_url)
@@ -48,6 +50,17 @@ export function ArticleRow({
             onClick={() => onSend(article.identifier)}
           >
             Retry
+          </button>
+        ) : null}
+        {onRemove ? (
+          <button
+            type="button"
+            className={sendRowButton}
+            disabled={sendDisabled}
+            aria-label={`Remove ${article.title}`}
+            onClick={() => onRemove(article.identifier)}
+          >
+            Remove
           </button>
         ) : null}
       </div> : null}

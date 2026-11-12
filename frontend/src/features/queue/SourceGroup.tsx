@@ -12,6 +12,7 @@ type Props = {
   dragDisabled?: boolean
   sendDisabled?: boolean
   onSendArticle?: (identifier: string) => void
+  onRemoveArticle?: (identifier: string) => void
 }
 
 export function SourceGroup({
@@ -19,7 +20,8 @@ export function SourceGroup({
   draggable = false,
   dragDisabled = false,
   sendDisabled = false,
-  onSendArticle
+  onSendArticle,
+  onRemoveArticle
 }: Props) {
   if (!draggable) {
     return (
@@ -41,6 +43,7 @@ export function SourceGroup({
                     article={article}
                     sendDisabled={sendDisabled}
                     onSend={onSendArticle}
+                    onRemove={onRemoveArticle}
                   />
                 ))}
               </Accordion.ItemBody>
@@ -68,6 +71,7 @@ export function SourceGroup({
             disabled={dragDisabled}
             sendDisabled={sendDisabled}
             onSendArticle={onSendArticle ?? (() => undefined)}
+            onRemoveArticle={onRemoveArticle ?? (() => undefined)}
           />
         ))}
       </ol>

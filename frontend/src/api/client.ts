@@ -63,6 +63,8 @@ export const apiClient = {
       method: 'DELETE',
       signal
     }),
+  deleteArticle: (articleId: string, signal?: AbortSignal) =>
+    request<{ status: string }>(`/api/articles/${articleId}`, { method: 'DELETE', signal }),
   moveArticles: (body: MoveArticlesRequest, signal?: AbortSignal) =>
     request<unknown>('/api/articles/grouping', { ...jsonInit('PATCH', body), signal }),
   reorderBundle: (bundleId: string, body: BundleOrderRequest, signal?: AbortSignal) =>

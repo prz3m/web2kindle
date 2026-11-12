@@ -13,6 +13,7 @@ type Props = {
   sendDisabled: boolean
   onSendBundle: (bundleId: string) => void
   onSendArticle: (articleId: string) => void
+  onRemoveArticle: (articleId: string) => void
   onRename: (bundleId: string, title: string) => Promise<boolean>
   onDelete: (bundleId: string) => Promise<boolean>
   onInitialEditComplete: () => void
@@ -26,6 +27,7 @@ export function BundleCard({
   sendDisabled,
   onSendBundle,
   onSendArticle,
+  onRemoveArticle,
   onRename,
   onDelete,
   onInitialEditComplete
@@ -179,6 +181,7 @@ export function BundleCard({
             disabled={dragDisabled}
             sendDisabled={sendDisabled}
             onSendArticle={onSendArticle}
+            onRemoveArticle={onRemoveArticle}
           />
         ))}
         <BundleEndDropZone
