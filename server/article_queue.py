@@ -44,6 +44,12 @@ class ArticleQueue:
         ]
         return [self.from_dto(article) for article in articles]
 
+    def remove(self, identifier: str) -> bool:
+        if self.repository is None or not self.repository.delete_pending_article(identifier):
+            return False
+        self.content_store.discard(identifier)
+        return True
+
     def create_epub(
         self,
         queued_articles: list[QueuedArticle],

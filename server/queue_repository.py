@@ -94,6 +94,18 @@ class QueueRepository:
     def pending_articles(self) -> QueueResponse:
         return self.get_queue_response()
 
+    def delete_pending_article(self, identifier: str) -> bool:
+        with self.session_factory() as session:
+            article = session.get(ArticleRecord, identifier)
+            if article is None or article.sent_bundle_id is not None:
+                return False
+            job = session.get(DeliveryJobRecord, identifier)
+            if job and job.status == "sending":
+                raise ValueError("Article is currently being sent")
+            session.delete(article)
+            session.commit()
+            return True
+
     def get_queue_response(self) -> QueueResponse:
         with self.session_factory() as session:
             # Get total article count

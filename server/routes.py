@@ -73,6 +73,12 @@ def history_get(repository: QueueRepositoryDependency):
     return {"bundles": repository.history()}
 
 
+@router.delete("/api/articles/{article_id}", responses={404: {"model": Problem}, 409: {"model": Problem}})
+def article_delete(article_id: str, service: QueueWorkflowDependency):
+    service.remove_article(article_id)
+    return {"status": "deleted"}
+
+
 @router.get("/api/send-status", response_model=SendStatusResponse)
 def send_status_get(
     service: QueueWorkflowDependency,

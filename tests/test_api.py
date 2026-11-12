@@ -81,6 +81,22 @@ def test_send_failure_preserves_pending(tmp_path: Path) -> None:
         assert client.get("/api/history").json()["bundles"] == []
 
 
+def test_removes_pending_article_and_its_content(tmp_path: Path) -> None:
+    write_article(tmp_path / "queue" / "pending" / "remove-me", identifier="remove-me")
+    app = create_app(documents_dir=tmp_path, mount_static=False)
+
+    with TestClient(app) as client:
+        app.state.repository.upsert_pending(
+            ArticleDTO("remove-me", "Remove me", "en", "https://example.com/remove", "example.com", "2026-09-01T08:30:00Z")
+        )
+
+        response = client.delete("/api/articles/remove-me")
+
+        assert response.json() == {"status": "deleted"}
+        assert client.get("/api/queue").json()["article_count"] == 0
+        assert not (tmp_path / "queue" / "pending" / "remove-me").exists()
+
+
 def test_delete_empty_draft_bundles_keeps_non_empty_bundles(tmp_path: Path) -> None:
     app = create_app(documents_dir=tmp_path, mount_static=False)
     with TestClient(app) as client:

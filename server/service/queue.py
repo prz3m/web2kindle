@@ -71,6 +71,15 @@ class QueueWorkflow:
             except ValueError as exc:
                 raise ArticleNotPending(str(exc)) from exc
 
+    def remove_article(self, identifier: str) -> None:
+        with self._queue_lock:
+            try:
+                removed = self._article_queue.remove(identifier)
+            except ValueError as exc:
+                raise SendInProgress(str(exc)) from exc
+        if not removed:
+            raise ArticleNotPending(f"Article not pending: {identifier}")
+
     def start_individual_deliveries(self) -> QueueSendResult:
         try:
             return self._sender.start_individual_sends()
