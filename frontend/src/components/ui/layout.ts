@@ -2,9 +2,9 @@ import { css } from 'styled-system/css'
 
 export const panelHeader = css({
   alignItems: 'center',
-  bg: 'white',
-  borderColor: 'gray.4',
-  borderRadius: 'l3',
+  bg: 'w2k.surface.default',
+  borderColor: 'w2k.border.default',
+  borderRadius: 'w2k.md',
   borderWidth: '1px',
   display: 'flex',
   gap: '3.5',
@@ -26,11 +26,11 @@ export const panelHeading = css({
 
 export const panelIcon = css({
   alignItems: 'center',
-  bg: 'blue.a3',
-  borderColor: 'blue.a4',
-  borderRadius: 'l3',
+  bg: 'w2k.surface.accent',
+  borderColor: 'w2k.border.default',
+  borderRadius: 'w2k.md',
   borderWidth: '1px',
-  color: 'blue.10',
+  color: 'w2k.icon.secondary',
   display: 'inline-flex',
   flexShrink: '0',
   h: '10',
@@ -39,17 +39,14 @@ export const panelIcon = css({
 })
 
 export const panelTitle = css({
-  color: 'gray.12',
-  fontSize: '1.125rem',
-  fontWeight: 'bold',
-  letterSpacing: '-0.02em',
-  lineHeight: '1.2',
+  color: 'w2k.text.heading',
+  textStyle: 'w2k.heading.section',
   margin: '0',
 })
 
 export const meta = css({
-  color: 'gray.11',
-  textStyle: 'sm',
+  color: 'w2k.text.secondary',
+  textStyle: 'w2k.meta',
 })
 
 export const stack = css({
@@ -71,38 +68,36 @@ export const toolbar = css({
 })
 
 export const disclosureTrigger = css({
-  bg: 'gray.2',
+  bg: 'w2k.surface.subtle',
   borderBottomColor: 'transparent',
   borderBottomWidth: '1px',
   borderRadius: '0',
   transitionDuration: 'fast',
   transitionProperty: 'background-color, border-color, color',
   _hover: {
-    bg: 'blue.a2',
+    bg: 'w2k.surface.muted',
   },
   '&[data-state=open]': {
-    bg: 'gray.2',
-    borderBottomColor: 'gray.4',
+    bg: 'w2k.surface.subtle',
+    borderBottomColor: 'w2k.border.default',
   },
 })
 
 export const disclosureLabel = css({
   alignItems: 'center',
-  color: 'gray.12',
+  color: 'w2k.text.heading',
   display: 'inline-flex',
-  fontSize: 'sm',
-  fontWeight: 'bold',
+  textStyle: 'w2k.label',
   gap: '2.5',
-  letterSpacing: '-0.01em',
 })
 
 export const disclosureIndicator = css({
   alignItems: 'center',
-  bg: 'blue.a3',
-  borderColor: 'blue.a4',
-  borderRadius: 'l2',
+  bg: 'w2k.surface.accent',
+  borderColor: 'w2k.border.default',
+  borderRadius: 'w2k.sm',
   borderWidth: '1px',
-  color: 'blue.10',
+  color: 'w2k.icon.secondary',
   display: 'inline-flex',
   flexShrink: '0',
   h: '6',

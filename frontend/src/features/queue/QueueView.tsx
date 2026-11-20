@@ -1,15 +1,15 @@
 import { DragDropProvider } from '@dnd-kit/react'
-import { Inbox, RefreshCw } from 'lucide-react'
-import { useMemo, useState } from 'react'
-import { Button } from '../../components/ui'
+import { useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { css } from 'styled-system/css'
 import { ArticleRow } from './ArticleRow'
-import { meta, panelHeader, panelHeading, panelIcon, panelTitle, toolbar } from '../../components/ui/layout'
+import { ArticleSelection, useArticleSelection } from './useArticleSelection'
 import type { ArticleDragData, ArticleDropData } from './DraggableArticleRow'
-import { formatCount } from './formatCount'
-import { groupArticles } from './groupArticles'
+import { compareArticles } from './groupArticles'
 import { QueueActions } from './QueueActions'
 import { QueueFeedback } from './QueueFeedback'
-import { QueueWorkspace, SOURCE_CONTAINER_KEY } from './QueueWorkspace'
+import { QueueSection } from './QueueSection'
+import { QueueWorkspace } from './QueueWorkspace'
 import { useQueue } from './useQueue'
 import { useQueueMutations } from './useQueueMutations'
 import { useSendQueue } from './useSendQueue'
@@ -19,6 +19,8 @@ export { moveArticleInQueue, persistArticleMove } from './queueMove'
 
 export function QueueView({ onSent }: { onSent: () => void }) {
   const queue = useQueue()
+  const selection = useArticleSelection(queue.data)
+  const dragIds = useRef<string[]>([])
   const status = useSendStatus()
   const sender = useSendQueue((result) => {
     if (result.status === 'started') {
@@ -34,16 +36,64 @@ export function QueueView({ onSent }: { onSent: () => void }) {
     completeInitialEdit,
     createBundle,
     deleteBundle,
-    deleteEmptyBundles,
-    moveArticle,
-    moveInboxToSend,
-    removeArticle,
+    deleteArticle,
+    moveAllToQueue,
+    moveArticles,
     mutationPending,
     newBundleId,
-    renameBundle
+    renameBundle,
   } = useQueueMutations(queue)
-  const [activeDropContainer, setActiveDropContainer] = useState<string>()
   const [startingIndividuals, setStartingIndividuals] = useState(false)
+  const [announcement, setAnnouncement] = useState('')
+
+  async function moveWithFocus(
+    articleId: string,
+    destination: string | null,
+    beforeArticleId?: string,
+    ids = selection.movingIds(articleId),
+  ) {
+    const element = document.querySelector(
+      `[data-article-id="${CSS.escape(articleId)}"]:not([data-dnd-placeholder])`,
+    )
+    const focused = element?.contains(document.activeElement)
+    const selector =
+      document.activeElement?.tagName === 'SELECT' ? 'select' : 'button'
+    const moved = await moveArticles(ids, destination, beforeArticleId)
+    // Commit the destination and enabled controls before restoring keyboard focus.
+    flushSync(() => {
+      if (moved) {
+        selection.clear()
+        setAnnouncement(
+          ids.length > 1 ? `${ids.length} articles moved.` : 'Article moved.',
+        )
+      }
+    })
+    if (focused) {
+      document
+        .querySelector<HTMLElement>(
+          `[data-article-id="${CSS.escape(articleId)}"]:not([data-dnd-placeholder]) ${selector}`,
+        )
+        ?.focus()
+    }
+  }
+
+  async function removeWithFocus(articleId: string) {
+    const section = document
+      .querySelector(
+        `[data-article-id="${CSS.escape(articleId)}"]:not([data-dnd-placeholder])`,
+      )
+      ?.closest('section')
+    if (await deleteArticle(articleId)) {
+      setAnnouncement('Article removed.')
+      requestAnimationFrame(() => {
+        const next = section?.querySelector<HTMLElement>(
+          'button[aria-label^="Remove "]',
+        )
+        const target = next ?? section
+        target?.focus()
+      })
+    }
+  }
 
   async function sendIndividuals() {
     setStartingIndividuals(true)
@@ -54,106 +104,145 @@ export function QueueView({ onSent }: { onSent: () => void }) {
     }
   }
 
-  const busy = sender.sending || status.status === 'sending' || status.pendingIndividualSends > 0
+  const busy =
+    sender.sending ||
+    status.status === 'sending' ||
+    status.pendingIndividualSends > 0
   const editingDisabled = sender.sending || mutationPending
-  const sendDisabled = busy || Boolean(status.nextSendAt && new Date(status.nextSendAt) > new Date())
-  const deliveryMessage = status.pendingIndividualSends > 0
-    ? `Sending articles individually. ${status.pendingIndividualSends} remaining.`
-    : status.batchFinished && (!sender.message || sender.lastResult?.status === 'started')
-      ? 'Individual delivery finished. Check History and any delivery errors below.' : undefined
-  const groups = useMemo(
-    () => groupArticles(queue.data?.ungrouped_articles ?? [], true),
-    [queue.data?.ungrouped_articles]
+  const sendDisabled =
+    busy ||
+    Boolean(status.nextSendAt && new Date(status.nextSendAt) > new Date())
+  const deliveryMessage =
+    status.pendingIndividualSends > 0
+      ? `Sending articles (${status.pendingIndividualSends} remaining)`
+      : status.batchFinished &&
+          (!sender.message || sender.lastResult?.status === 'started')
+        ? 'Individual delivery finished. Check History and any delivery errors below.'
+        : undefined
+  const inboxArticles = useMemo(
+    () =>
+      [...(queue.data?.ungrouped_articles ?? [])].sort((left, right) =>
+        compareArticles(right, left),
+      ),
+    [queue.data?.ungrouped_articles],
   )
+  const failedArticles =
+    queue.data?.delivery_articles?.filter((article) => article.send_error) ?? []
 
   return (
-    <section>
-      <div className={panelHeader}>
-        <div className={panelHeading}>
-          <span className={panelIcon} aria-hidden><Inbox size={19} /></span>
-          <div>
-            <h1 className={panelTitle}>Pending queue</h1>
-            <div className={meta}>
-              {formatCount(queue.data?.article_count ?? 0, 'article')} pending
-            </div>
-          </div>
-        </div>
-        <div className={toolbar}>
-          <Button
-            onClick={() => void queue.reload()}
-            aria-label="Refresh queue"
-            disabled={mutationPending}
-          >
-            <RefreshCw size={16} aria-hidden /> Refresh
-          </Button>
-        </div>
-      </div>
+    <div>
+      <h1 className={srOnly}>Queue</h1>
+      <span className={srOnly} aria-live="polite">
+        {selection.ids.length
+          ? `${selection.ids.length} ${selection.ids.length === 1 ? 'article' : 'articles'} selected.`
+          : announcement}
+      </span>
 
       <QueueFeedback
         loading={queue.loading}
         queueError={queue.error}
         stale={queue.stale}
         actionError={actionError}
-        sendMessage={sender.messageStatus === 'error' ? sender.message : deliveryMessage ?? sender.message}
-        sendMessageStatus={sender.messageStatus === 'error' ? 'error' : deliveryMessage ? 'info' : sender.messageStatus}
+        sendMessage={
+          sender.messageStatus === 'error'
+            ? sender.message
+            : (deliveryMessage ?? sender.message)
+        }
+        sendMessageStatus={
+          sender.messageStatus === 'error'
+            ? 'error'
+            : deliveryMessage
+              ? 'info'
+              : sender.messageStatus
+        }
+        onRetry={() => void queue.reload()}
+        retryDisabled={mutationPending}
       />
 
-      <QueueActions.Provider value={{
-        bundles: queue.data?.draft_bundles ?? [], disabled: editingDisabled,
-        move: (articleId, destination) => void moveArticle(articleId, destination === 'inbox' ? null : destination)
-      }}>
-      <DragDropProvider
-        onDragStart={clearActionError}
-        onDragOver={(event) => {
-          const target = event.operation.target?.data as ArticleDropData | undefined
-          setActiveDropContainer(
-            target?.kind === 'source'
-              ? SOURCE_CONTAINER_KEY
-              : target?.containerId ?? undefined
-          )
-        }}
-        onDragEnd={(event) => {
-          setActiveDropContainer(undefined)
-          if (event.canceled) return
-          const source = event.operation.source?.data as ArticleDragData | undefined
-          const target = event.operation.target?.data as ArticleDropData | undefined
-          if (source?.kind !== 'article' || !target) return
-          void moveArticle(source.articleId, target.containerId, target.beforeArticleId)
-        }}
-      >
-        <QueueWorkspace
-          groups={groups}
-          bundles={queue.data?.draft_bundles ?? []}
-          toSend={startingIndividuals ? [] : queue.data?.to_send_articles ?? []}
-          onMoveInboxToSend={() => void moveInboxToSend()}
-          onSendIndividuals={() => void sendIndividuals()}
-          activeDropContainer={activeDropContainer}
-          dragDisabled={editingDisabled}
-          sendDisabled={sendDisabled || mutationPending}
-          enqueueDisabled={editingDisabled}
-          newlyCreatedBundleId={newBundleId}
-          onCreateBundle={() => void createBundle()}
-          onDeleteEmptyBundles={() => void deleteEmptyBundles()}
-          onDeleteBundle={deleteBundle}
-          onRenameBundle={renameBundle}
-          onSendBundle={(bundleId) => void sender.send({ draft_bundle_id: bundleId })}
-          onSendArticle={(articleId) => void sender.send({ article_id: articleId })}
-          onRemoveArticle={(articleId) => void removeArticle(articleId)}
-          onInitialEditComplete={completeInitialEdit}
-        />
-      </DragDropProvider>
-      </QueueActions.Provider>
-      {queue.data?.delivery_articles?.length ? (
-        <section aria-label="Delivery status">
-          <h2>Delivery status</h2>
-          {queue.data.delivery_articles.map((article) => (
-            <div key={article.identifier}>
-              <p>{article.send_error ? 'Delivery failed' : article.sending_at ? 'Sending…' : 'Waiting to send'}</p>
-              <ArticleRow article={article} onSend={(articleId) => void sender.send({ article_id: articleId })} sendDisabled={editingDisabled} />
-            </div>
-          ))}
-        </section>
-      ) : null}
-    </section>
+      <ArticleSelection.Provider value={selection}>
+        <QueueActions.Provider
+          value={{
+            bundles: queue.data?.draft_bundles ?? [],
+            disabled: editingDisabled,
+            remove: (articleId) => void removeWithFocus(articleId),
+            move: (articleId, destination) =>
+              void moveWithFocus(
+                articleId,
+                destination === 'inbox' ? null : destination,
+              ),
+          }}
+        >
+          <DragDropProvider
+            onDragStart={(event) => {
+              clearActionError()
+              const source = event.operation.source?.data as
+                ArticleDragData | undefined
+              if (!source) return
+              dragIds.current = source.articleIds ?? [source.articleId]
+              if (!selection.ids.includes(source.articleId)) selection.clear()
+            }}
+            onDragEnd={(event) => {
+              if (event.canceled) return
+              const source = event.operation.source?.data as
+                ArticleDragData | undefined
+              const target = event.operation.target?.data as
+                ArticleDropData | undefined
+              if (source?.kind !== 'article' || !target) return
+              void moveWithFocus(
+                source.articleId,
+                target.containerId,
+                target.beforeArticleId,
+                dragIds.current,
+              )
+            }}
+          >
+            <QueueWorkspace
+              onMoveAll={() => void moveAllToQueue()}
+              inboxArticles={inboxArticles}
+              bundles={queue.data?.draft_bundles ?? []}
+              toSend={
+                startingIndividuals ? [] : (queue.data?.to_send_articles ?? [])
+              }
+              onSendIndividuals={() => void sendIndividuals()}
+              dragDisabled={editingDisabled}
+              sendDisabled={sendDisabled || mutationPending}
+              enqueueDisabled={editingDisabled}
+              newlyCreatedBundleId={newBundleId}
+              onCreateBundle={() => void createBundle()}
+              onDeleteBundle={deleteBundle}
+              onRenameBundle={renameBundle}
+              onSendBundle={(bundleId) =>
+                void sender.send({ draft_bundle_id: bundleId })
+              }
+              onSendArticle={(articleId) =>
+                void sender.send({ article_id: articleId })
+              }
+              onInitialEditComplete={completeInitialEdit}
+            />
+          </DragDropProvider>
+          {failedArticles.length ? (
+            <QueueSection title="Delivery errors" tone="subtle" last>
+              {failedArticles.map((article) => (
+                <div
+                  key={article.identifier}
+                  data-article-id={article.identifier}
+                >
+                  <ArticleRow
+                    article={article}
+                    allowMove={false}
+                    onSend={(articleId) =>
+                      void sender.send({ article_id: articleId })
+                    }
+                    sendDisabled={editingDisabled}
+                  />
+                </div>
+              ))}
+            </QueueSection>
+          ) : null}
+        </QueueActions.Provider>
+      </ArticleSelection.Provider>
+    </div>
   )
 }
+
+const srOnly = css({ srOnly: true })

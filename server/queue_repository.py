@@ -94,18 +94,6 @@ class QueueRepository:
     def pending_articles(self) -> QueueResponse:
         return self.get_queue_response()
 
-    def delete_pending_article(self, identifier: str) -> bool:
-        with self.session_factory() as session:
-            article = session.get(ArticleRecord, identifier)
-            if article is None or article.sent_bundle_id is not None:
-                return False
-            job = session.get(DeliveryJobRecord, identifier)
-            if job and job.status == "sending":
-                raise ValueError("Article is currently being sent")
-            session.delete(article)
-            session.commit()
-            return True
-
     def get_queue_response(self) -> QueueResponse:
         with self.session_factory() as session:
             # Get total article count
@@ -409,6 +397,32 @@ class QueueRepository:
             session.delete(bundle)
             session.commit()
             return True
+
+    def delete_pending_article(self, identifier: str, remove_content) -> bool:
+        """Remove a pending record only after its content has been safely staged."""
+        with self.session_factory() as session:
+            article = session.get(ArticleRecord, identifier)
+            if article is None:
+                return False
+            if article.sent_bundle_id is not None:
+                raise ValueError("Sent articles cannot be deleted")
+            job = session.get(DeliveryJobRecord, identifier)
+            if job and job.status == "sending":
+                raise ValueError("Article is being sent")
+            bundle_id = article.draft_bundle_id
+            with remove_content():
+                if job:
+                    session.delete(job)
+                session.delete(article)
+                session.flush()
+                if bundle_id:
+                    self._compact_bundle_positions(session, bundle_id)
+                session.commit()
+            return True
+
+    def article_exists(self, identifier: str) -> bool:
+        with self.session_factory() as session:
+            return session.get(ArticleRecord, identifier) is not None
 
     def delete_empty_draft_bundles(self) -> list[str]:
         with self.session_factory() as session, session.begin():

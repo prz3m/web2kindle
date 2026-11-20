@@ -6,12 +6,12 @@ export * from './park/accordion'
 export function DisclosureCard({ children }: PropsWithChildren) {
   return (
     <CardRoot
-      borderColor="gray.5"
+      borderColor="w2k.border.default"
       transitionDuration="normal"
       transitionProperty="border-color"
       variant="outline"
       _hover={{
-        borderColor: 'blue.a6',
+        borderColor: 'w2k.border.default',
       }}
     >
       {children}

@@ -6,7 +6,7 @@ export const alert = defineSlotRecipe({
   base: {
     root: {
       alignItems: 'flex-start',
-      borderRadius: 'l3',
+      borderRadius: 'w2k.md',
       display: 'flex',
       position: 'relative',
       width: 'full',
@@ -30,6 +30,22 @@ export const alert = defineSlotRecipe({
       fontWeight: 'semibold',
     },
   },
+  compoundVariants: [
+    {
+      status: 'success',
+      variant: 'subtle',
+      css: {
+        root: { bg: 'w2k.status.success.bg', color: 'w2k.status.success.text' },
+      },
+    },
+    {
+      status: 'error',
+      variant: 'subtle',
+      css: {
+        root: { bg: 'w2k.status.error.bg', color: 'w2k.status.error.text' },
+      },
+    },
+  ],
   defaultVariants: {
     size: 'md',
     status: 'info',
@@ -41,7 +57,7 @@ export const alert = defineSlotRecipe({
         root: {
           gap: '3',
           p: '4',
-          textStyle: 'sm',
+          textStyle: 'w2k.body.small',
         },
         indicator: {
           _icon: {

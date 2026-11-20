@@ -18,6 +18,10 @@ class ArticleNotPending(WorkflowError):
     pass
 
 
+class ArticleNotFound(WorkflowError):
+    pass
+
+
 class DraftBundleNotFound(WorkflowError):
     pass
 

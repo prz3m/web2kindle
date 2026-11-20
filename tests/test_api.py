@@ -81,22 +81,6 @@ def test_send_failure_preserves_pending(tmp_path: Path) -> None:
         assert client.get("/api/history").json()["bundles"] == []
 
 
-def test_removes_pending_article_and_its_content(tmp_path: Path) -> None:
-    write_article(tmp_path / "queue" / "pending" / "remove-me", identifier="remove-me")
-    app = create_app(documents_dir=tmp_path, mount_static=False)
-
-    with TestClient(app) as client:
-        app.state.repository.upsert_pending(
-            ArticleDTO("remove-me", "Remove me", "en", "https://example.com/remove", "example.com", "2026-09-01T08:30:00Z")
-        )
-
-        response = client.delete("/api/articles/remove-me")
-
-        assert response.json() == {"status": "deleted"}
-        assert client.get("/api/queue").json()["article_count"] == 0
-        assert not (tmp_path / "queue" / "pending" / "remove-me").exists()
-
-
 def test_delete_empty_draft_bundles_keeps_non_empty_bundles(tmp_path: Path) -> None:
     app = create_app(documents_dir=tmp_path, mount_static=False)
     with TestClient(app) as client:
@@ -580,3 +564,43 @@ def test_one_article_send_resolves_article_title(tmp_path: Path) -> None:
         ).json()
         result2 = client.post("/api/send", json={"draft_bundle_id": untitled["bundle_id"]}).json()
         assert result2["title"] == "B"
+
+
+def test_delete_pending_article_and_preserve_history(tmp_path: Path) -> None:
+    app = create_app(documents_dir=tmp_path, mount_static=False)
+    with TestClient(app) as client:
+        for identifier in ('inbox', 'staged', 'batched', 'sent'):
+            _seed(client, identifier, '2026-09-01T08:00:00Z')
+            write_article(tmp_path / 'queue' / 'pending' / identifier, identifier=identifier)
+        client.patch('/api/articles/grouping', json={'article_ids': ['staged'], 'destination': 'to_send'})
+        bundle = client.post('/api/draft-bundles', json={'title': 'Batch', 'article_ids': ['batched']}).json()
+        sent = next(a for a in app.state.repository.pending_articles().ungrouped_articles if a.identifier == 'sent')
+        app.state.repository.finalize_sent(bundle_id='sent-bundle', sent_at='2026-09-01T09:00:00Z', articles=[sent])
+        assert client.delete('/api/articles/missing').status_code == 404
+        assert client.delete('/api/articles/sent').status_code == 409
+        for identifier in ('inbox', 'staged', 'batched'):
+            assert client.delete(f'/api/articles/{identifier}').status_code == 200
+            assert not (tmp_path / 'queue' / 'pending' / identifier).exists()
+        assert client.get('/api/queue').json()['draft_bundles'][0]['article_count'] == 0
+        assert bundle['bundle_id'] == client.get('/api/queue').json()['draft_bundles'][0]['bundle_id']
+        assert client.get('/api/history').json()['bundles'][0]['articles'][0]['identifier'] == 'sent'
+
+
+def test_delete_article_rejects_active_send_and_filesystem_failure(tmp_path: Path, monkeypatch) -> None:
+    app = create_app(documents_dir=tmp_path, mount_static=False)
+    with TestClient(app) as client:
+        _seed(client, 'active', '2026-09-01T08:00:00Z')
+        _seed(client, 'broken', '2026-09-01T08:00:00Z')
+        write_article(tmp_path / 'queue' / 'pending' / 'broken', identifier='broken')
+        app.state.repository.ungroup_articles(['active'], to_send=True)
+        app.state.repository.mark_sending(['active'])
+        assert client.delete('/api/articles/active').status_code == 409
+        original = Path.rename
+        def fail_rename(path, target):
+            if path.name == 'broken':
+                raise OSError('disk failure')
+            return original(path, target)
+        monkeypatch.setattr(Path, 'rename', fail_rename)
+        assert client.delete('/api/articles/broken').status_code == 409
+        assert app.state.repository.article_exists('broken')
+        assert (tmp_path / 'queue' / 'pending' / 'broken').exists()

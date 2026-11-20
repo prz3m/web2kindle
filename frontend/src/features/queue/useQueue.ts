@@ -1,53 +1,43 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback } from 'react'
 import { apiClient } from '../../api/client'
 import type { QueueResponse } from '../../api/types'
 
-type State = {
-  data?: QueueResponse
-  loading: boolean
-  error?: string
-  stale: boolean
-}
+const queueKey = ['queue'] as const
 
 export function useQueue() {
-  const [state, setState] = useState<State>({ loading: true, stale: false })
-  const abortRef = useRef<AbortController | null>(null)
+  const client = useQueryClient()
+  const query = useQuery({
+    queryKey: queueKey,
+    queryFn: ({ signal }) => apiClient.queue(signal),
+    refetchInterval: 3000,
+    refetchOnWindowFocus: false,
+  })
 
-  const load = useCallback(async () => {
-    abortRef.current?.abort()
-    const controller = new AbortController()
-    abortRef.current = controller
-    setState((current) => ({ ...current, loading: !current.data, error: undefined }))
-    try {
-      const data = await apiClient.queue(controller.signal)
-      if (controller.signal.aborted) return
-      setState({ data, loading: false, stale: false })
-    } catch (error) {
-      if (controller.signal.aborted || error instanceof DOMException && error.name === 'AbortError') return
-      setState((current) => ({
-        ...current,
-        loading: false,
-        stale: Boolean(current.data),
-        error: error instanceof Error ? error.message : 'Queue could not be loaded'
-      }))
-    }
-  }, [])
+  const reload = useCallback(async () => {
+    await query.refetch()
+  }, [query.refetch])
 
-  useEffect(() => {
-    void load()
-    const interval = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void load()
-    }, 3000)
-    return () => {
-      window.clearInterval(interval)
-      abortRef.current?.abort()
-    }
-  }, [load])
+  const updateData = useCallback(
+    (update: (current: QueueResponse) => QueueResponse) => {
+      void client.cancelQueries({ queryKey: queueKey })
+      client.setQueryData<QueueResponse>(queueKey, (current) =>
+        current ? update(current) : current,
+      )
+    },
+    [client],
+  )
 
-  const updateData = useCallback((update: (current: QueueResponse) => QueueResponse) => {
-    abortRef.current?.abort()
-    setState((current) => current.data ? { ...current, data: update(current.data) } : current)
-  }, [])
-
-  return { ...state, reload: load, updateData }
+  return {
+    data: query.data,
+    loading: query.isLoading,
+    error: query.error
+      ? query.error instanceof Error
+        ? query.error.message
+        : 'Queue could not be loaded'
+      : undefined,
+    stale: query.isError && Boolean(query.data),
+    reload,
+    updateData,
+  }
 }

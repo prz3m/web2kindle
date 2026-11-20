@@ -5,7 +5,7 @@ export const input = {
   jsx: ['Input', 'Field.Input'],
   base: {
     appearance: 'none',
-    borderRadius: 'l2',
+    borderRadius: 'w2k.sm',
     height: 'var(--input-height)',
     minHeight: 'var(--input-height)',
     minW: 'var(--input-height)',
@@ -26,7 +26,7 @@ export const input = {
     variant: {
       outline: {
         borderWidth: '1px',
-        borderColor: 'gray.outline.border',
+        borderColor: 'w2k.border.default',
         focusVisibleRing: 'inside',
         _invalid: {
           focusRingColor: 'error',

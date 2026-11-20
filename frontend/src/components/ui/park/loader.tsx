@@ -28,42 +28,46 @@ export interface LoaderProps extends HTMLStyledProps<'span'> {
   children?: React.ReactNode
 }
 
-export const Loader = forwardRef<HTMLSpanElement, LoaderProps>(function Loader(props, ref) {
-  const {
-    spinner = <Spinner size="inherit" borderWidth="0.125em" color="inherit" />,
-    spinnerPlacement = 'start',
-    children,
-    text,
-    visible = true,
-    ...rest
-  } = props
+export const Loader = forwardRef<HTMLSpanElement, LoaderProps>(
+  function Loader(props, ref) {
+    const {
+      spinner = (
+        <Spinner size="inherit" borderWidth="0.125em" color="inherit" />
+      ),
+      spinnerPlacement = 'start',
+      children,
+      text,
+      visible = true,
+      ...rest
+    } = props
 
-  if (!visible) return children
+    if (!visible) return children
 
-  if (text) {
-    return (
-      <Span ref={ref} display="contents" {...rest}>
-        {spinnerPlacement === 'start' && spinner}
-        {text}
-        {spinnerPlacement === 'end' && spinner}
-      </Span>
-    )
-  }
-
-  if (spinner) {
-    return (
-      <Span ref={ref} display="contents" {...rest}>
-        <AbsoluteCenter display="inline-flex">{spinner}</AbsoluteCenter>
-        <Span visibility="hidden" display="contents">
-          {children}
+    if (text) {
+      return (
+        <Span ref={ref} display="contents" {...rest}>
+          {spinnerPlacement === 'start' && spinner}
+          {text}
+          {spinnerPlacement === 'end' && spinner}
         </Span>
+      )
+    }
+
+    if (spinner) {
+      return (
+        <Span ref={ref} display="contents" {...rest}>
+          <AbsoluteCenter display="inline-flex">{spinner}</AbsoluteCenter>
+          <Span visibility="hidden" display="contents">
+            {children}
+          </Span>
+        </Span>
+      )
+    }
+
+    return (
+      <Span ref={ref} display="contents" {...rest}>
+        {children}
       </Span>
     )
-  }
-
-  return (
-    <Span ref={ref} display="contents" {...rest}>
-      {children}
-    </Span>
-  )
-})
+  },
+)

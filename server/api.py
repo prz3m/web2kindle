@@ -51,6 +51,7 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     app.state.article_queue = ArticleQueue(config.queue_root, repository=repository)
     app.state.simulated_send_log = Path(engine.url.database).with_suffix(".simulated-sends.log")
 
+    app.state.article_queue.recover_deletions()
     repository.recover_interrupted_sends()
     app.state.sender = QueueSender(
         repository=repository,

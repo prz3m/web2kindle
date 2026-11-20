@@ -6,7 +6,7 @@ export const progress = defineSlotRecipe({
   className: 'progress',
   base: {
     root: {
-      textStyle: 'sm',
+      textStyle: 'w2k.progress',
       position: 'relative',
     },
     track: {
@@ -51,17 +51,17 @@ export const progress = defineSlotRecipe({
           bgColor: 'gray.subtle.bg',
         },
         range: {
-          bgColor: 'colorPalette.solid.bg',
-          color: 'colorPalette.solid.fg',
+          bgColor: 'w2k.action.primary',
+          color: 'w2k.text.inverse',
         },
       },
       subtle: {
         track: {
-          bgColor: 'colorPalette.subtle.bg.active',
+          bgColor: 'w2k.surface.accent',
         },
         range: {
-          bgColor: 'colorPalette.solid.bg',
-          color: 'colorPalette.solid.fg',
+          bgColor: 'w2k.action.primary',
+          color: 'w2k.text.inverse',
         },
       },
     },
@@ -75,7 +75,7 @@ export const progress = defineSlotRecipe({
       },
       full: {
         track: {
-          borderRadius: 'full',
+          borderRadius: 'w2k.pill',
         },
       },
     },

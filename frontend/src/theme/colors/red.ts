@@ -29,41 +29,78 @@ export const red = defineSemanticTokens.colors({
     bg: {
       DEFAULT: { value: { _light: '{colors.red.9}', _dark: '{colors.red.9}' } },
       hover: { value: { _light: '{colors.red.10}', _dark: '{colors.red.10}' } },
+      active: {
+        value: { _light: '{colors.red.10}', _dark: '{colors.red.10}' },
+      },
     },
     fg: { DEFAULT: { value: { _light: 'white', _dark: 'white' } } },
   },
   subtle: {
     bg: {
-      DEFAULT: { value: { _light: '{colors.red.a3}', _dark: '{colors.red.a3}' } },
+      DEFAULT: {
+        value: { _light: '{colors.red.a3}', _dark: '{colors.red.a3}' },
+      },
       hover: { value: { _light: '{colors.red.a4}', _dark: '{colors.red.a4}' } },
-      active: { value: { _light: '{colors.red.a5}', _dark: '{colors.red.a5}' } },
+      active: {
+        value: { _light: '{colors.red.a5}', _dark: '{colors.red.a5}' },
+      },
     },
-    fg: { DEFAULT: { value: { _light: '{colors.red.a11}', _dark: '{colors.red.a11}' } } },
+    fg: {
+      DEFAULT: {
+        value: { _light: '{colors.red.a11}', _dark: '{colors.red.a11}' },
+      },
+    },
   },
   surface: {
     bg: {
-      DEFAULT: { value: { _light: '{colors.red.a2}', _dark: '{colors.red.a2}' } },
-      active: { value: { _light: '{colors.red.a3}', _dark: '{colors.red.a3}' } },
+      DEFAULT: {
+        value: { _light: '{colors.red.a2}', _dark: '{colors.red.a2}' },
+      },
+      active: {
+        value: { _light: '{colors.red.a3}', _dark: '{colors.red.a3}' },
+      },
     },
     border: {
-      DEFAULT: { value: { _light: '{colors.red.a6}', _dark: '{colors.red.a6}' } },
+      DEFAULT: {
+        value: { _light: '{colors.red.a6}', _dark: '{colors.red.a6}' },
+      },
       hover: { value: { _light: '{colors.red.a7}', _dark: '{colors.red.a7}' } },
     },
-    fg: { DEFAULT: { value: { _light: '{colors.red.a11}', _dark: '{colors.red.a11}' } } },
+    fg: {
+      DEFAULT: {
+        value: { _light: '{colors.red.a11}', _dark: '{colors.red.a11}' },
+      },
+    },
   },
   outline: {
     bg: {
       hover: { value: { _light: '{colors.red.a2}', _dark: '{colors.red.a2}' } },
-      active: { value: { _light: '{colors.red.a3}', _dark: '{colors.red.a3}' } },
+      active: {
+        value: { _light: '{colors.red.a3}', _dark: '{colors.red.a3}' },
+      },
     },
-    border: { DEFAULT: { value: { _light: '{colors.red.a7}', _dark: '{colors.red.a7}' } } },
-    fg: { DEFAULT: { value: { _light: '{colors.red.a11}', _dark: '{colors.red.a11}' } } },
+    border: {
+      DEFAULT: {
+        value: { _light: '{colors.red.a7}', _dark: '{colors.red.a7}' },
+      },
+    },
+    fg: {
+      DEFAULT: {
+        value: { _light: '{colors.red.a11}', _dark: '{colors.red.a11}' },
+      },
+    },
   },
   plain: {
     bg: {
       hover: { value: { _light: '{colors.red.a3}', _dark: '{colors.red.a3}' } },
-      active: { value: { _light: '{colors.red.a4}', _dark: '{colors.red.a4}' } },
+      active: {
+        value: { _light: '{colors.red.a4}', _dark: '{colors.red.a4}' },
+      },
     },
-    fg: { DEFAULT: { value: { _light: '{colors.red.a11}', _dark: '{colors.red.a11}' } } },
+    fg: {
+      DEFAULT: {
+        value: { _light: '{colors.red.a11}', _dark: '{colors.red.a11}' },
+      },
+    },
   },
 })

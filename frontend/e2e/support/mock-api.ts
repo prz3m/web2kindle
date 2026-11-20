@@ -1,9 +1,16 @@
 import type { Page, Route } from '@playwright/test'
 
-export async function mockApi(page: Page, overrides: Record<string, unknown> = {}) {
-  const bundleState: { bundles: Array<Record<string, unknown>> } = { bundles: [] }
+export async function mockApi(
+  page: Page,
+  overrides: Record<string, unknown> = {},
+) {
+  const bundleState: { bundles: Array<Record<string, unknown>> } = {
+    bundles: [],
+  }
   if (overrides['/api/history']) {
-    bundleState.bundles = (overrides['/api/history'] as { bundles: Array<Record<string, unknown>> }).bundles
+    bundleState.bundles = (
+      overrides['/api/history'] as { bundles: Array<Record<string, unknown>> }
+    ).bundles
   }
 
   await page.route('**/*', async (route: Route) => {
@@ -16,20 +23,34 @@ export async function mockApi(page: Page, overrides: Record<string, unknown> = {
       if (value === 'abort') return route.abort()
       return route.fulfill({ json: value })
     }
-    if (path === '/api/send-status') return route.fulfill({ json: { status: 'idle' } })
-    if (path === '/api/queue') return route.fulfill({
-      json: { article_count: 0, draft_bundles: [], ungrouped_articles: [] }
-    })
+    if (path === '/api/send-status')
+      return route.fulfill({ json: { status: 'idle' } })
+    if (path === '/api/queue')
+      return route.fulfill({
+        json: { article_count: 0, draft_bundles: [], ungrouped_articles: [] },
+      })
     if (path === '/api/history') return route.fulfill({ json: bundleState })
     if (path === '/api/send' && request.method() === 'POST') {
-      const body = request.postDataJSON() as { draft_bundle_id?: string, article_id?: string }
-      if (body.article_id) return route.fulfill({ json: { status: 'queued', article_count: 1, bundle_id: null, sent_at: null, title: null } })
+      const body = request.postDataJSON() as {
+        draft_bundle_id?: string
+        article_id?: string
+      }
+      if (body.article_id)
+        return route.fulfill({
+          json: {
+            status: 'queued',
+            article_count: 1,
+            bundle_id: null,
+            sent_at: null,
+            title: null,
+          },
+        })
       bundleState.bundles.unshift({
         bundle_id: '20260901T090000000000Z',
         sent_at: '2026-09-01T09:00:00Z',
         title: 'Saved bundle',
         article_count: 2,
-        articles: []
+        articles: [],
       })
       return route.fulfill({
         json: {
@@ -37,19 +58,28 @@ export async function mockApi(page: Page, overrides: Record<string, unknown> = {
           article_count: 2,
           bundle_id: body.draft_bundle_id ?? 'sent-bundle',
           sent_at: '2026-09-01T09:00:00Z',
-          title: 'Saved bundle'
-        }
+          title: 'Saved bundle',
+        },
       })
     }
     if (path === '/api/draft-bundles' && request.method() === 'POST') {
       return route.fulfill({
-        json: { bundle_id: 'b1', title: null, created_at: '2026-09-01T07:00:00Z', article_count: 0, articles: [] }
+        json: {
+          bundle_id: 'b1',
+          title: null,
+          created_at: '2026-09-01T07:00:00Z',
+          article_count: 0,
+          articles: [],
+        },
       })
     }
     if (path === '/api/draft-bundles/empty' && request.method() === 'DELETE') {
       return route.fulfill({ json: { deleted_bundle_ids: [] } })
     }
-    if (path.startsWith('/api/draft-bundles/') && request.method() === 'PATCH') {
+    if (
+      path.startsWith('/api/draft-bundles/') &&
+      request.method() === 'PATCH'
+    ) {
       const title = (request.postDataJSON() as { title: string }).title
       return route.fulfill({
         json: {
@@ -57,11 +87,14 @@ export async function mockApi(page: Page, overrides: Record<string, unknown> = {
           title,
           created_at: '2026-09-01T07:00:00Z',
           article_count: 0,
-          articles: []
-        }
+          articles: [],
+        },
       })
     }
-    if (path.startsWith('/api/draft-bundles/') && request.method() === 'DELETE') {
+    if (
+      path.startsWith('/api/draft-bundles/') &&
+      request.method() === 'DELETE'
+    ) {
       return route.fulfill({ json: { status: 'deleted' } })
     }
     return route.fulfill({ json: {} })

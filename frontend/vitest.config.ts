@@ -4,13 +4,13 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   plugins: [react()],
   resolve: {
-    tsconfigPaths: true
+    tsconfigPaths: true,
   },
   test: {
     environment: 'jsdom',
     setupFiles: ['./tests/setup.ts'],
     globals: true,
     include: ['tests/**/*.test.{ts,tsx}'],
-    exclude: ['e2e/**', 'node_modules/**', 'dist/**']
-  }
+    exclude: ['e2e/**', 'node_modules/**', 'dist/**'],
+  },
 })

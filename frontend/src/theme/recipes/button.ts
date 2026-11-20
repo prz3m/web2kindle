@@ -7,7 +7,7 @@ export const button = defineRecipe({
     alignItems: 'center',
     appearance: 'none',
     boxShadow: 'none',
-    borderRadius: 'l3',
+    borderRadius: 'w2k.sm',
     cursor: 'pointer',
     display: 'inline-flex',
     flexShrink: '0',
@@ -25,12 +25,15 @@ export const button = defineRecipe({
     _icon: {
       flexShrink: '0',
     },
-    _disabled: {
-      layerStyle: 'disabled',
-    },
+    _disabled: { cursor: 'not-allowed', opacity: 1, filter: 'none' },
     _hover: { boxShadow: 'none' },
     _active: { boxShadow: 'none' },
-    focusVisibleRing: 'outside',
+    _focusVisible: {
+      outline: '2px solid',
+      outlineColor: 'w2k.button.focus.ring',
+      outlineOffset: '2px',
+      boxShadow: '0 0 0 4px var(--colors-w2k-text-heading)',
+    },
   },
   defaultVariants: {
     variant: 'solid',
@@ -39,10 +42,19 @@ export const button = defineRecipe({
   variants: {
     variant: {
       solid: {
-        bg: 'colorPalette.solid.bg',
-        color: 'colorPalette.solid.fg',
-        _hover: {
-          bg: 'colorPalette.solid.bg.hover',
+        bg: 'w2k.action.primary',
+        color: 'w2k.text.inverse',
+        _hover: { bg: 'w2k.button.primary.hover' },
+        _active: { bg: 'w2k.button.primary.pressed' },
+        _disabled: {
+          bg: 'w2k.button.disabled.background',
+          color: 'w2k.button.disabled.text',
+          opacity: 1,
+          filter: 'none',
+        },
+        '&[data-loading]': {
+          bg: 'w2k.action.primary',
+          color: 'w2k.text.inverse',
         },
       },
       surface: {
@@ -74,19 +86,22 @@ export const button = defineRecipe({
         },
       },
       outline: {
-        bg: 'white',
-        borderWidth: '1px',
-        borderColor: 'colorPalette.outline.border',
-        color: 'colorPalette.outline.fg',
-        _hover: {
-          bg: 'colorPalette.outline.bg.hover',
-          borderColor: 'colorPalette.outline.fg',
+        bg: 'w2k.surface.default',
+        borderWidth: 'w2k.default',
+        borderColor: 'w2k.border.default',
+        color: 'w2k.text.primary',
+        _hover: { bg: 'w2k.button.secondary.hover' },
+        _active: { bg: 'w2k.button.secondary.pressed' },
+        _disabled: {
+          bg: 'w2k.button.disabled.background',
+          color: 'w2k.button.disabled.text',
+          borderColor: 'w2k.border.default',
+          opacity: 1,
+          filter: 'none',
         },
-        _active: {
-          bg: 'colorPalette.outline.bg.active',
-        },
-        _on: {
-          bg: 'colorPalette.outline.bg.active',
+        '&[data-loading]': {
+          bg: 'w2k.surface.default',
+          color: 'w2k.text.primary',
         },
       },
       plain: {
@@ -103,13 +118,55 @@ export const button = defineRecipe({
       },
     },
     size: {
-      '2xs': { h: '6', minW: '6', textStyle: 'xs', px: '2', _icon: { boxSize: '3.5' } },
-      xs: { h: '8', minW: '8', textStyle: 'sm', px: '2.5', _icon: { boxSize: '4' } },
-      sm: { h: '9', minW: '9', textStyle: 'sm', px: '3', _icon: { boxSize: '4' } },
-      md: { h: '10', minW: '10', textStyle: 'sm', px: '3.5', _icon: { boxSize: '5' } },
-      lg: { h: '11', minW: '11', textStyle: 'md', px: '4', _icon: { boxSize: '5' } },
-      xl: { h: '12', minW: '12', textStyle: 'md', px: '4.5', _icon: { boxSize: '5.5' } },
-      '2xl': { h: '16', minW: '16', textStyle: 'xl', px: '6', _icon: { boxSize: '6' } },
+      '2xs': {
+        h: '6',
+        minW: '6',
+        textStyle: 'xs',
+        px: '2',
+        _icon: { boxSize: '3.5' },
+      },
+      xs: {
+        h: '8',
+        minW: '8',
+        textStyle: 'sm',
+        px: '2.5',
+        _icon: { boxSize: '4' },
+      },
+      sm: {
+        h: '9',
+        minW: '9',
+        textStyle: 'sm',
+        px: '3',
+        _icon: { boxSize: '4' },
+      },
+      md: {
+        h: '32px',
+        minW: '32px',
+        textStyle: 'w2k.button',
+        px: 'w2k.16',
+        _icon: { boxSize: '5' },
+      },
+      lg: {
+        h: '11',
+        minW: '11',
+        textStyle: 'md',
+        px: '4',
+        _icon: { boxSize: '5' },
+      },
+      xl: {
+        h: '12',
+        minW: '12',
+        textStyle: 'md',
+        px: '4.5',
+        _icon: { boxSize: '5.5' },
+      },
+      '2xl': {
+        h: '16',
+        minW: '16',
+        textStyle: 'xl',
+        px: '6',
+        _icon: { boxSize: '6' },
+      },
     },
   },
 })

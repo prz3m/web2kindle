@@ -16,6 +16,7 @@ from ..workflow_errors import (
     DeliveryUncertain,
     QueueSendError,
     ArticleNotPending,
+    ArticleNotFound,
     ContentUnavailable,
     DeliveryFailed,
     DraftBundleNotFound,
@@ -71,15 +72,6 @@ class QueueWorkflow:
             except ValueError as exc:
                 raise ArticleNotPending(str(exc)) from exc
 
-    def remove_article(self, identifier: str) -> None:
-        with self._queue_lock:
-            try:
-                removed = self._article_queue.remove(identifier)
-            except ValueError as exc:
-                raise SendInProgress(str(exc)) from exc
-        if not removed:
-            raise ArticleNotPending(f"Article not pending: {identifier}")
-
     def start_individual_deliveries(self) -> QueueSendResult:
         try:
             return self._sender.start_individual_sends()
@@ -105,6 +97,19 @@ class QueueWorkflow:
                 )
             except ValueError as exc:
                 raise ArticleNotPending(str(exc)) from exc
+
+    def delete_article(self, identifier: str) -> None:
+        with self._queue_lock:
+            try:
+                deleted = self._repository.delete_pending_article(
+                    identifier, lambda: self._article_queue.stage_deletion(identifier),
+                )
+            except ValueError as exc:
+                raise ArticleNotPending(str(exc)) from exc
+            except OSError as exc:
+                raise ContentUnavailable("Could not remove article content") from exc
+        if not deleted:
+            raise ArticleNotFound(f"Article not found: {identifier}")
 
     def delete_empty_draft_bundles(self) -> list[str]:
         with self._queue_lock:

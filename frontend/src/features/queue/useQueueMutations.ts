@@ -1,9 +1,9 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { apiClient } from '../../api/client'
 import type { DraftBundleSummary, QueueResponse } from '../../api/types'
 import { ApiError } from '../../api/types'
 import { compareArticles } from './groupArticles'
-import { persistArticleMove } from './queueMove'
+import { persistArticlesMove } from './moveArticles'
 
 type QueueController = {
   data?: QueueResponse
@@ -12,6 +12,7 @@ type QueueController = {
 }
 
 export function useQueueMutations(queue: QueueController) {
+  const mutationLock = useRef(false)
   const [actionError, setActionError] = useState<string>()
   const [mutationPending, setMutationPending] = useState(false)
   const [newBundleId, setNewBundleId] = useState<string>()
@@ -22,17 +23,18 @@ export function useQueueMutations(queue: QueueController) {
         ? error.problem.detail
         : error instanceof Error
           ? error.message
-          : 'Action failed.'
+          : 'Action failed.',
     )
   }, [])
 
   const runMutation = useCallback(
-    async <T,>(
+    async <T>(
       action: () => Promise<T>,
       onSuccess: (result: T) => void,
-      onSettled?: () => Promise<void>
+      onSettled?: () => Promise<void>,
     ): Promise<boolean> => {
-      if (mutationPending) return false
+      if (mutationLock.current) return false
+      mutationLock.current = true
       setMutationPending(true)
       setActionError(undefined)
       try {
@@ -46,11 +48,12 @@ export function useQueueMutations(queue: QueueController) {
         try {
           await onSettled?.()
         } finally {
+          mutationLock.current = false
           setMutationPending(false)
         }
       }
     },
-    [displayActionError, mutationPending]
+    [displayActionError],
   )
 
   const createBundle = useCallback(
@@ -62,13 +65,15 @@ export function useQueueMutations(queue: QueueController) {
             ...current,
             draft_bundles: [
               created,
-              ...current.draft_bundles.filter((bundle) => bundle.bundle_id !== created.bundle_id)
-            ]
+              ...current.draft_bundles.filter(
+                (bundle) => bundle.bundle_id !== created.bundle_id,
+              ),
+            ],
           }))
           setNewBundleId(created.bundle_id)
-        }
+        },
       ),
-    [queue, runMutation]
+    [queue, runMutation],
   )
 
   const renameBundle = useCallback(
@@ -79,125 +84,96 @@ export function useQueueMutations(queue: QueueController) {
           queue.updateData((current) => ({
             ...current,
             draft_bundles: current.draft_bundles.map((bundle) =>
-              bundle.bundle_id === bundleId ? updated : bundle
-            )
+              bundle.bundle_id === bundleId ? updated : bundle,
+            ),
           }))
-        }
+        },
       ),
-    [queue, runMutation]
+    [queue, runMutation],
   )
 
   const deleteBundle = useCallback(
     (bundleId: string) => {
-      const deleted = queue.data?.draft_bundles.find((bundle) => bundle.bundle_id === bundleId)
+      const deleted = queue.data?.draft_bundles.find(
+        (bundle) => bundle.bundle_id === bundleId,
+      )
       return runMutation(
         () => apiClient.deleteDraftBundle(bundleId),
         () => {
           queue.updateData((current) => ({
             ...current,
-            draft_bundles: current.draft_bundles.filter((bundle) => bundle.bundle_id !== bundleId),
+            draft_bundles: current.draft_bundles.filter(
+              (bundle) => bundle.bundle_id !== bundleId,
+            ),
             ungrouped_articles: [
               ...current.ungrouped_articles,
-              ...(deleted?.articles ?? [])
-            ].sort(compareArticles)
-          }))
-          setNewBundleId((current) => (current === bundleId ? undefined : current))
-        }
-      )
-    },
-    [queue, runMutation]
-  )
-
-  const deleteEmptyBundles = useCallback(
-    () =>
-      runMutation(
-        () => apiClient.deleteEmptyDraftBundles(),
-        (result) => {
-          if (!result.deleted_bundle_ids.length) return
-          const deletedIds = new Set(result.deleted_bundle_ids)
-          queue.updateData((current) => ({
-            ...current,
-            draft_bundles: current.draft_bundles.filter((bundle) => !deletedIds.has(bundle.bundle_id))
+              ...(deleted?.articles ?? []),
+            ].sort(compareArticles),
           }))
           setNewBundleId((current) =>
-            current && deletedIds.has(current) ? undefined : current
+            current === bundleId ? undefined : current,
           )
         },
-        queue.reload
-      ),
-    [queue, runMutation]
+      )
+    },
+    [queue, runMutation],
   )
 
-  const moveArticle = useCallback(
+  const moveArticles = useCallback(
     async (
-      articleId: string,
+      articleIds: string[],
       destinationBundleId: string | null,
-      beforeArticleId?: string
+      beforeArticleId?: string,
     ): Promise<boolean> => {
-      if (mutationPending || !queue.data) return false
+      if (mutationLock.current || !queue.data) return false
+      mutationLock.current = true
       setMutationPending(true)
       setActionError(undefined)
       try {
-        return await persistArticleMove(
+        return await persistArticlesMove(
           queue.data,
-          articleId,
+          articleIds,
           destinationBundleId,
           beforeArticleId,
           (data) => queue.updateData(() => data),
           (request) => apiClient.moveArticles(request),
-          queue.reload
+          queue.reload,
         )
       } catch (error) {
         displayActionError(error)
         return false
       } finally {
+        mutationLock.current = false
         setMutationPending(false)
       }
     },
-    [displayActionError, mutationPending, queue]
+    [displayActionError, queue],
   )
 
-  const moveInboxToSend = useCallback(
-    () => {
-      const articleIds = queue.data?.ungrouped_articles.map((article) => article.identifier) ?? []
-      if (!articleIds.length) return Promise.resolve(false)
-      return runMutation(
-        () => apiClient.moveArticles({ article_ids: articleIds, destination: 'to_send' }),
-        () => {
-          queue.updateData((current) => ({
-            ...current,
-            ungrouped_articles: [],
-            to_send_articles: [
-              ...current.to_send_articles,
-              ...current.ungrouped_articles
-            ]
-          }))
-        },
-        queue.reload
-      )
-    },
-    [queue, runMutation]
-  )
-
-  const removeArticle = useCallback(
-    (articleId: string) =>
+  const deleteArticle = useCallback(
+    (identifier: string) =>
       runMutation(
-        () => apiClient.deleteArticle(articleId),
-        () => queue.updateData((current) => ({
-          ...current,
-          article_count: current.article_count - 1,
-          ungrouped_articles: current.ungrouped_articles.filter((article) => article.identifier !== articleId),
-          to_send_articles: current.to_send_articles.filter((article) => article.identifier !== articleId),
-          delivery_articles: current.delivery_articles.filter((article) => article.identifier !== articleId),
-          draft_bundles: current.draft_bundles.map((bundle) => ({
-            ...bundle,
-            articles: bundle.articles.filter((article) => article.identifier !== articleId),
-            article_count: bundle.articles.filter((article) => article.identifier !== articleId).length
-          }))
-        })),
-        queue.reload
+        () => apiClient.deleteArticle(identifier),
+        () => {},
+        queue.reload,
       ),
-    [queue, runMutation]
+    [queue, runMutation],
+  )
+
+  const moveAllToQueue = useCallback(
+    () =>
+      runMutation(
+        () =>
+          apiClient.moveArticles({
+            article_ids: (queue.data?.ungrouped_articles ?? []).map(
+              (article) => article.identifier,
+            ),
+            destination: 'to_send',
+          }),
+        () => {},
+        queue.reload,
+      ),
+    [queue, runMutation],
   )
 
   const clearActionError = useCallback(() => setActionError(undefined), [])
@@ -209,12 +185,11 @@ export function useQueueMutations(queue: QueueController) {
     completeInitialEdit,
     createBundle,
     deleteBundle,
-    deleteEmptyBundles,
-    moveArticle,
-    moveInboxToSend,
-    removeArticle,
+    deleteArticle,
+    moveAllToQueue,
+    moveArticles,
     mutationPending,
     newBundleId,
-    renameBundle
+    renameBundle,
   }
 }

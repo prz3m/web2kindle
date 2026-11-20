@@ -6,11 +6,11 @@ export default defineConfig({
   webServer: {
     command: 'pnpm dev --port 11000',
     url: 'http://127.0.0.1:11000',
-    reuseExistingServer: !process.env.CI
+    reuseExistingServer: !process.env.CI,
   },
   use: {
     baseURL: 'http://127.0.0.1:11000',
-    ...devices['Desktop Chrome']
+    ...devices['Desktop Chrome'],
   },
-  projects: [{ name: 'chromium', use: { browserName: 'chromium' } }]
+  projects: [{ name: 'chromium', use: { browserName: 'chromium' } }],
 })

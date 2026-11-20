@@ -12,6 +12,7 @@ UV_PYTHON = { value = "{{ tools.python.path }}", tools = true }
 [settings]
 python.uv_venv_auto = "create|source"
 lockfile = true
+minimum_release_age = "24h"
 
 [tasks]
 serve = "python run.py"

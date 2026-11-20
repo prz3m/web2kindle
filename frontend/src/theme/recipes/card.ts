@@ -5,7 +5,7 @@ export const card = defineSlotRecipe({
   slots: ['root', 'header', 'body', 'footer', 'title', 'description'],
   base: {
     root: {
-      borderRadius: 'l3',
+      borderRadius: 'w2k.md',
       display: 'flex',
       flexDirection: 'column',
       overflow: 'hidden',
@@ -33,11 +33,10 @@ export const card = defineSlotRecipe({
       px: '6',
     },
     title: {
-      textStyle: 'lg',
-      fontWeight: 'semibold',
+      textStyle: 'w2k.heading.section',
     },
     description: {
-      color: 'fg.muted',
+      color: 'w2k.text.secondary',
       textStyle: 'sm',
     },
   },
@@ -48,14 +47,15 @@ export const card = defineSlotRecipe({
     variant: {
       elevated: {
         root: {
-          bg: 'gray.surface.bg',
+          bg: 'w2k.surface.default',
           boxShadow: 'lg',
         },
       },
       outline: {
         root: {
-          bg: 'gray.surface.bg',
-          borderWidth: '1px',
+          bg: 'w2k.surface.default',
+          borderWidth: 'w2k.default',
+          borderColor: 'w2k.border.default',
         },
       },
       subtle: {

@@ -1,40 +1,36 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
 import { apiClient } from '../../api/client'
 
 export function useSendStatus() {
-  const [pendingIndividualSends, setPendingIndividualSends] = useState(0)
-  const [nextSendAt, setNextSendAt] = useState<string | null>()
-  const [status, setStatus] = useState<'idle' | 'sending'>('idle')
+  const query = useQuery({
+    queryKey: ['send-status'],
+    queryFn: ({ signal }) => apiClient.sendStatus(signal),
+    refetchInterval: 1500,
+  })
+  useEffect(() => {
+    const onFocus = () => {
+      if (document.visibilityState === 'visible') void query.refetch()
+    }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [query.refetch])
   const previousPending = useRef(0)
   const [batchFinished, setBatchFinished] = useState(false)
-
-  const refresh = useCallback(async (signal?: AbortSignal) => {
-    const result = await apiClient.sendStatus(signal)
-    setStatus(result.status)
-    setNextSendAt(result.next_send_at)
-    const pending = result.pending_individual_sends ?? 0
-    if (pending > 0) setBatchFinished(false)
-    else if (previousPending.current > 0) setBatchFinished(true)
-    previousPending.current = pending
-    setPendingIndividualSends(pending)
-  }, [])
+  const pendingIndividualSends = query.data?.pending_individual_sends ?? 0
 
   useEffect(() => {
-    const controller = new AbortController()
-    const tick = () => {
-      if (document.visibilityState === 'visible') void refresh(controller.signal).catch(() => {})
-    }
-    tick()
-    const interval = window.setInterval(tick, 1500)
-    window.addEventListener('focus', tick)
-    document.addEventListener('visibilitychange', tick)
-    return () => {
-      controller.abort()
-      window.clearInterval(interval)
-      window.removeEventListener('focus', tick)
-      document.removeEventListener('visibilitychange', tick)
-    }
-  }, [refresh])
+    if (!query.data) return
+    if (pendingIndividualSends > 0) setBatchFinished(false)
+    else if (previousPending.current > 0) setBatchFinished(true)
+    previousPending.current = pendingIndividualSends
+  }, [pendingIndividualSends, query.dataUpdatedAt])
 
-  return { status, nextSendAt, pendingIndividualSends, batchFinished, refresh }
+  return {
+    status: query.data?.status ?? 'idle',
+    nextSendAt: query.data?.next_send_at,
+    pendingIndividualSends,
+    batchFinished,
+    refresh: query.refetch,
+  }
 }

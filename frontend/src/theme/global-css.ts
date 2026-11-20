@@ -10,12 +10,12 @@ export const globalCss = {
     html: {
       colorPalette: 'gray',
       fontSize: '14px',
-      fontFamily:
-        'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+      fontFamily: 'w2k.base',
     },
     body: {
-      background: 'gray.1',
-      color: 'fg.default',
+      background: 'w2k.surface.muted',
+      color: 'w2k.text.primary',
+      textStyle: 'w2k.body.small',
       margin: '0',
       minWidth: '320px',
     },
@@ -23,7 +23,7 @@ export const globalCss = {
       font: 'inherit',
     },
     a: {
-      color: 'blue.9',
+      color: 'w2k.text.link',
     },
   },
 }

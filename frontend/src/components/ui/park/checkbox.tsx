@@ -39,7 +39,11 @@ export const Indicator = forwardRef<SVGSVGElement, HTMLStyledProps<'svg'>>(
           {...props}
         >
           <title>Checkmark</title>
-          {indeterminate ? <path d="M5 12h14" /> : checked ? <path d="M20 6 9 17l-5-5" /> : null}
+          {indeterminate ? (
+            <path d="M5 12h14" />
+          ) : checked ? (
+            <path d="M20 6 9 17l-5-5" />
+          ) : null}
         </styled.svg>
       </Checkbox.Indicator>
     )

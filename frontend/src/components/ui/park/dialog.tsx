@@ -27,11 +27,14 @@ export const Footer = withContext(ark.div, 'footer')
 
 const StyledButton = styled(ark.button)
 
-export const ActionTrigger = forwardRef<HTMLButtonElement, ComponentProps<typeof StyledButton>>(
-  function ActionTrigger(props, ref) {
-    const dialog = useDialogContext()
-    return <StyledButton {...props} ref={ref} onClick={() => dialog.setOpen(false)} />
-  },
-)
+export const ActionTrigger = forwardRef<
+  HTMLButtonElement,
+  ComponentProps<typeof StyledButton>
+>(function ActionTrigger(props, ref) {
+  const dialog = useDialogContext()
+  return (
+    <StyledButton {...props} ref={ref} onClick={() => dialog.setOpen(false)} />
+  )
+})
 
 export { DialogContext as Context } from '@ark-ui/react/dialog'

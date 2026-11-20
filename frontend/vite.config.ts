@@ -4,7 +4,7 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [react()],
   resolve: {
-    tsconfigPaths: true
+    tsconfigPaths: true,
   },
   server: {
     host: '127.0.0.1',
@@ -12,7 +12,7 @@ export default defineConfig({
     proxy: {
       '/api': 'http://127.0.0.1:11001',
       '/queue': 'http://127.0.0.1:11001',
-      '/health': 'http://127.0.0.1:11001'
-    }
-  }
+      '/health': 'http://127.0.0.1:11001',
+    },
+  },
 })

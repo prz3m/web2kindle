@@ -5,9 +5,10 @@ export function Badge({ children }: PropsWithChildren) {
   return (
     <ParkBadge
       asChild
-      borderRadius="full"
-      colorPalette="blue"
-      fontWeight="bold"
+      borderRadius="w2k.pill"
+      bg="w2k.surface.accent"
+      color="w2k.text.primary"
+      textStyle="w2k.status"
       justifyContent="center"
       minW="5"
       size="sm"

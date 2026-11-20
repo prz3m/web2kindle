@@ -4,6 +4,7 @@ from fastapi.responses import JSONResponse
 
 from .workflow_errors import (
     ArticleNotPending,
+    ArticleNotFound,
     ContentUnavailable,
     DeliveryFailed,
     DraftBundleNotFound,
@@ -19,6 +20,7 @@ from .workflow_errors import (
 _HTTP_PROBLEMS: dict[type[WorkflowError], tuple[int, str]] = {
     InvalidSendTarget: (400, "invalid_send_target"),
     InvalidDestination: (400, "invalid_destination"),
+    ArticleNotFound: (404, "article_missing"),
     DraftBundleNotFound: (404, "draft_bundle_missing"),
     ContentUnavailable: (409, "article_content_missing"),
     ArticleNotPending: (409, "article_not_pending"),

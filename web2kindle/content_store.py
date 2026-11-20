@@ -155,9 +155,6 @@ class ContentStore:
             key=lambda article: (article.captured_at, article.identifier),
         )
 
-    def discard(self, identifier: str) -> None:
-        rmtree(self.pending_directory / identifier, ignore_errors=True)
-
     def create_epub(
         self,
         queued_articles: list[QueuedArticle],
